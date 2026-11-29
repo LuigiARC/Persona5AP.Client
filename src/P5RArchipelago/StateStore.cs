@@ -308,6 +308,7 @@ internal sealed class StateStore
             var index = _state.PendingTvBundleItemIds.IndexOf(itemId);
             if (index >= 0)
             {
+                _state.ClaimedInventoryItemIds.Add(itemId);
                 _state.PendingTvBundleItemIds.RemoveAt(index);
                 _state.PendingTvBundleContentIndices.RemoveAt(index);
                 _state.PendingTvBundleContentIndex = _state.PendingTvBundleContentIndices.FirstOrDefault();
@@ -334,6 +335,111 @@ internal sealed class StateStore
         }
     }
 
+    public void InitializeInventoryClaimHistory(IEnumerable<long> processedInventoryItems)
+    {
+        lock (_lock)
+        {
+            if (_state.InventoryClaimHistoryInitialized) return;
+            var accounted = _state.PendingTvBundleItemIds.Concat(_state.ClaimedInventoryItemIds)
+                .GroupBy(item => item).ToDictionary(group => group.Key, group => group.Count());
+            var historical = new List<long>();
+            foreach (var item in processedInventoryItems)
+            {
+                if (accounted.GetValueOrDefault(item) > 0) accounted[item]--;
+                else historical.Add(item);
+            }
+            historical.AddRange(_state.ClaimedInventoryItemIds);
+            _state.GameStartClaimIndex += historical.Count - _state.ClaimedInventoryItemIds.Count;
+            if (_state.LastClaimAllHistoryIndex.HasValue)
+                _state.LastClaimAllHistoryIndex += historical.Count - _state.ClaimedInventoryItemIds.Count;
+            _state.ClaimedInventoryItemIds = historical;
+            _state.InventoryClaimHistoryInitialized = true;
+            SaveLocked();
+        }
+    }
+
+    public void BeginGameSession(string sessionId)
+    {
+        lock (_lock)
+        {
+            if (_state.RescueGameSessionId == sessionId) return;
+            _state.RescueGameSessionId = sessionId;
+            _state.GameStartClaimIndex = _state.ClaimedInventoryItemIds.Count;
+            SaveLocked();
+        }
+    }
+
+    public int RescueClaimCount(RescueClaimScope scope)
+    {
+        lock (_lock) return RescueItemsLocked(scope).Count();
+    }
+
+    public void BeginClaimAll()
+    {
+        lock (_lock)
+        {
+            _state.LastClaimAllHistoryIndex = _state.ClaimedInventoryItemIds.Count;
+            SaveLocked();
+        }
+    }
+
+    private IEnumerable<long> RescueItemsLocked(RescueClaimScope scope) => scope switch
+    {
+        RescueClaimScope.Last => _state.ClaimedInventoryItemIds.Skip(_state.LastClaimAllHistoryIndex ?? 0),
+        RescueClaimScope.SinceGameStart => _state.ClaimedInventoryItemIds.Skip(_state.GameStartClaimIndex),
+        RescueClaimScope.All => _state.ClaimedInventoryItemIds,
+        _ => throw new ArgumentOutOfRangeException(nameof(scope)),
+    };
+
+    public int QueueRescueClaims(RescueClaimScope scope)
+    {
+        lock (_lock)
+        {
+            if (_state.RescueInventoryRewards.Count > 0) return _state.RescueInventoryRewards.Count;
+            _state.RescueInventoryRewards = RescueItemsLocked(scope)
+                .Select(item => new RescueInventoryReward { ItemId = item }).ToList();
+            if (_state.RescueInventoryRewards.Count > 0) SaveLocked();
+            return _state.RescueInventoryRewards.Count;
+        }
+    }
+
+    public int PendingRescueClaimCount
+    {
+        get { lock (_lock) return _state.RescueInventoryRewards.Count; }
+    }
+
+    public (long ItemId, int ContentIndex)? PendingRescueReward
+    {
+        get
+        {
+            lock (_lock) return _state.RescueInventoryRewards.FirstOrDefault() is { } reward
+                ? (reward.ItemId, reward.ContentIndex) : null;
+        }
+    }
+
+    public void AdvanceRescueReward(long itemId, int expectedContentIndex)
+    {
+        lock (_lock)
+        {
+            var reward = _state.RescueInventoryRewards.FirstOrDefault();
+            if (reward is null || reward.ItemId != itemId || reward.ContentIndex != expectedContentIndex)
+                throw new InvalidOperationException("Rescue reward changed during delivery.");
+            reward.ContentIndex++;
+            SaveLocked();
+        }
+    }
+
+    public void CompleteRescueReward(long itemId)
+    {
+        lock (_lock)
+        {
+            if (_state.RescueInventoryRewards.FirstOrDefault()?.ItemId != itemId)
+                throw new InvalidOperationException("Rescue reward changed during delivery.");
+            _state.RescueInventoryRewards.RemoveAt(0);
+            SaveLocked();
+        }
+    }
+
     public void MarkBootstrapPrepared(int version)
     {
         lock (_lock)
@@ -357,12 +463,14 @@ internal sealed class StateStore
             else
                 _log.Info($"Bound client state to AP room '{seedName}'.");
 
+            var gameSessionId = _state.RescueGameSessionId;
             _state = new ClientState
             {
                 ServerAddress = _serverAddress,
                 SlotName = _slotName,
                 CatalogIdentity = _catalogIdentity,
                 SeedName = seedName,
+                RescueGameSessionId = gameSessionId,
             };
             SaveLocked();
         }
@@ -422,7 +530,7 @@ internal sealed class StateStore
             if (File.Exists(_path))
             {
                 var loaded = JsonSerializer.Deserialize<ClientState>(File.ReadAllText(_path));
-                if (loaded is not null && loaded.FormatVersion is 15 or 16 &&
+                if (loaded is not null && loaded.FormatVersion is 15 or 16 or 17 or 18 &&
                     loaded.ServerAddress == _serverAddress && loaded.SlotName == _slotName &&
                     loaded.CatalogIdentity == _catalogIdentity)
                 {
@@ -441,10 +549,15 @@ internal sealed class StateStore
                     loaded.PartyLevelCreditsAppliedByMember ??= [];
                     loaded.PartyLevelPendingByMember ??= [];
                     loaded.PartyLevelAchievedFloorByMember ??= [];
-                    if (loaded.FormatVersion == 15)
+                    loaded.ClaimedInventoryItemIds ??= [];
+                    loaded.RescueInventoryRewards ??= [];
+                    loaded.GameStartClaimIndex = Math.Clamp(loaded.GameStartClaimIndex, 0, loaded.ClaimedInventoryItemIds.Count);
+                    if (loaded.LastClaimAllHistoryIndex.HasValue)
+                        loaded.LastClaimAllHistoryIndex = Math.Clamp(loaded.LastClaimAllHistoryIndex.Value, 0, loaded.ClaimedInventoryItemIds.Count);
+                    if (loaded.FormatVersion < 18)
                     {
-                        loaded.FormatVersion = 16;
-                        _log.Info("Migrated AP state format 15 to 16 without resetting the active room.");
+                        loaded.FormatVersion = 18;
+                        _log.Info("Migrated AP state to format 18 with persistent Claim All rescue checkpoints.");
                     }
                     _log.Info($"Loaded AP state from {_path}.");
                     return loaded;

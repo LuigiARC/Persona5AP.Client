@@ -72,9 +72,11 @@ internal sealed partial class ArchipelagoMod : IDisposable
     private readonly MessageWindowGuard? _messageWindowGuard = null;
     private readonly DeathLinkDamageReceiver? _deathLinkDamageReceiver = null;
     private readonly PartyHpManipulator? _partyHpManipulator = null;
+    private readonly MoneyRewardReceiver? _moneyRewards = null;
     private readonly JokerLevelManipulator? _jokerLevelManipulator = null;
     private readonly RewardMultiplierHook _rewardMultiplierHook;
     private readonly PartyLevelUpMonitor? _partyLevelUpMonitor = null;
+    private readonly PartyStoryGuard? _partyStoryGuard = null;
     private readonly BattleResultMonitor? _battleResultMonitor = null;
     private readonly PalaceCalendarReturnMonitor? _palaceCalendarReturnMonitor = null;
     private readonly bool _reconcileOpenedChests;
@@ -120,6 +122,8 @@ internal sealed partial class ArchipelagoMod : IDisposable
         _apClient = CreateConnectionClient();
 
         var scanner = new AddressScanner(log);
+        try { _moneyRewards = new MoneyRewardReceiver(scanner, log); }
+        catch (Exception ex) { log.Error($"Money rewards failed retained pending: {ex.Message}"); }
         var flow = new TboxFlagReader(hooks, scanner, log);
         _chestMonitor = new ChestMonitor(hooks, scanner, flow, flag => _apClient.ChestRewardName(flag),
             () => _apClient.NextMementosChestRewardName(GetCurrentMementosPath()),
@@ -132,7 +136,13 @@ internal sealed partial class ArchipelagoMod : IDisposable
         _inventoryRewards = new InventoryRewardReceiver(_tvBundles,
             () => _apClient.PendingInventoryReward,
             (item, index) => _apClient.AdvanceInventoryReward(item, index),
-            item => _apClient.AcknowledgeTvBundle(item), _chestMonitor.GrantItem, log);
+            item => _apClient.AcknowledgeTvBundle(item), _chestMonitor.GrantItem, log,
+            grantMoney: amount => _moneyRewards?.Grant(amount) == true);
+        _rescueRewards = new InventoryRewardReceiver(_tvBundles,
+            () => _apClient.PendingRescueReward,
+            (item, index) => _apClient.AdvanceRescueReward(item, index),
+            item => _apClient.CompleteRescueReward(item), _chestMonitor.GrantItem, log,
+            grantMoney: amount => _moneyRewards?.Grant(amount) == true);
         try
         {
             _connectionKeyboard = new ConnectionKeyboard(hooks, scanner,
@@ -195,6 +205,19 @@ internal sealed partial class ArchipelagoMod : IDisposable
         // Watchdog reads managed state only; native reads/grants remain on the game thread.
         _rewardDiagnostics = new Timer(_ => LogPendingRewardDiagnostics(), null, 5000, 5000);
         log.Info("Pending inventory rewards can be claimed through F9 > Pending Items (individual rewards or Claim All).");
+
+        if (_hubFlowRunner is not null)
+        {
+            try
+            {
+                _rescueMenuHotkey = new HubMenuHotkey(_hubFlowRunner, "F10",
+                    () => _loadedSaveSlot.HasValue && _automaticRewards?.Busy != true &&
+                        Interlocked.CompareExchange(ref _hubMenuOpen, 1, 0) == 0,
+                    () => Interlocked.Exchange(ref _hubMenuOpen, 0), log, procedureIndex: 40);
+                log.Info("F10 rescue menu");
+            }
+            catch (Exception ex) { log.Error($"Rescue hotkey unavailable: {ex.Message}"); }
+        }
 
         if (_hubFlowRunner is not null && !string.IsNullOrWhiteSpace(config.HubMenuHotkey))
         {
@@ -272,11 +295,24 @@ internal sealed partial class ArchipelagoMod : IDisposable
 
         try
         {
+            _partyStoryGuard = new PartyStoryGuard(hooks, scanner,
+                () => _loadedSaveSlot.HasValue && (_apClient.ConnectionReady || GetActiveApPalace() is not null),
+                item => _apClient.HasReceivedPartyRecruitItem(item), log);
+        }
+        catch (Exception ex)
+        {
+            log.Error($"Party story guards failed: {ex.Message}");
+        }
+
+        try
+        {
             _palaceClearMonitor = new PalaceClearMonitor(hooks, scanner, _palaces,
-                HasCallingCardAccess, MayReportPalaceClear, log);
+                HasCallingCardAccess, MayReportPalaceClear, log,
+                flag => _partyStoryGuard?.MayEnableFlag(flag) != false);
             _palaceClearMonitor.PalaceCleared += OnPalaceCleared;
             _palaceClearMonitor.CallingCardSent += OnCallingCardSent;
             _palaceClearMonitor.CallingCardBlocked += OnCallingCardBlocked;
+            _palaceClearMonitor.YaldabaothCleared += OnYaldabaothCleared;
         }
         catch (Exception ex)
         {
@@ -480,6 +516,7 @@ internal sealed partial class ArchipelagoMod : IDisposable
             return 1;
         }
         if (ConnectionMenuFeature(featureId) is { } connectionResult) return connectionResult;
+        if (RescueMenuFeature(featureId) is { } rescueResult) return rescueResult;
         if (PendingItemsMenuFeature(featureId) is { } pendingResult) return pendingResult;
         if (featureId == ActiveApLaboratoryFeatureId)
             return GetActiveApPalace()?.Major == 162 ? 1 : 0;
@@ -856,6 +893,8 @@ internal sealed partial class ArchipelagoMod : IDisposable
             var confidantAbilities = _apClient.NumberedShopEnabled ? [] : _confidantMonitor?.ReadCurrentlyEnabled()
                 .Select(location => location.LocationId)
                 .ToArray() ?? [];
+            if (_apClient.YaldabaothGoalEnabled && _bitFlags.IsSet(PalaceClearMonitor.YaldabaothClearFlag))
+                OnYaldabaothCleared();
             var added = _apClient.QueueLocations(opened
                 .Concat(clearedPalaces.Select(palace => palace.LocationId))
                 .Concat(sweptChestIds).Concat(sentCallingCards).Concat(confidantAbilities));
@@ -865,6 +904,13 @@ internal sealed partial class ArchipelagoMod : IDisposable
         {
             _log.Error($"State reconciliation after {reason} failed: {ex.Message}");
         }
+    }
+
+    private void OnYaldabaothCleared()
+    {
+        if (_apClient.YaldabaothGoalEnabled &&
+            _apClient.QueueLocation(PalaceClearMonitor.YaldabaothLocationId) > 0)
+            _log.Info("Defeated Yaldabaoth; queued the Qliphoth World goal check.");
     }
 
     private void OnPalaceCleared(PalaceLocation palace)
@@ -902,6 +948,7 @@ internal sealed partial class ArchipelagoMod : IDisposable
         _rewardDiagnostics?.Dispose();
         _automaticRewards?.Dispose();
         _partyLevelUpMonitor?.Dispose();
+        _partyStoryGuard?.Dispose();
         _rewardMultiplierHook.Dispose();
         _chestMonitor.ChestOpenedCompleted -= OnChestOpenedCompleted;
         _chestMonitor.Dispose();
@@ -926,6 +973,7 @@ internal sealed partial class ArchipelagoMod : IDisposable
         }
         _deathLinkDamageReceiver?.Dispose();
         _partyHpManipulator?.Dispose();
+        _rescueMenuHotkey?.Dispose();
         _hubMenuHotkey?.Dispose();
         _messageWindowGuard?.Dispose();
         _connectionKeyboard?.Dispose();

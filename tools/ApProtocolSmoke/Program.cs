@@ -6,7 +6,7 @@ using Archipelago.MultiClient.Net.Models;
 const string game = "Persona 5 Royal (luigiarc)";
 const string slot = "Joker";
 const long armoryLocationId = 0x5052_0001;
-const long shidoClearLocationId = 0x5052_0106;
+const long yaldabaothClearLocationId = 0x5052_0188;
 const long victoryId = 0x5052_1003;
 
 var address = args.Length > 0 ? args[0] : "localhost:38281";
@@ -38,7 +38,7 @@ if (!login.Successful)
 }
 
 var successful = (LoginSuccessful)login;
-if (Convert.ToInt32(successful.SlotData["client_version"]) != 13 ||
+if (Convert.ToInt32(successful.SlotData["client_version"]) != 16 ||
     Convert.ToInt32(successful.SlotData["xp_multiplier"]) != 1 ||
     Convert.ToInt32(successful.SlotData["money_multiplier"]) != 1 ||
     Convert.ToInt32(successful.SlotData["item_multiplier"]) != 1 ||
@@ -52,31 +52,38 @@ if (Convert.ToInt32(successful.SlotData["client_version"]) != 13 ||
     Convert.ToBoolean(successful.SlotData["compendium_sanity"]) ||
     Convert.ToInt32(successful.SlotData["mementos_chests_per_path"]) != 5 ||
     Convert.ToInt32(successful.SlotData["mementos_path_count"]) != 9 ||
-    Convert.ToInt32(successful.SlotData["total_location_count"]) != 231 ||
+    Convert.ToInt32(successful.SlotData["total_location_count"]) != 204 ||
     !Convert.ToBoolean(successful.SlotData["death_link"]) ||
     Convert.ToInt32(successful.SlotData["death_link_damage_percent"]) != 30)
-    throw new InvalidOperationException("Server slot data is not the expected 231-location default test world.");
-if (Convert.ToString(successful.SlotData["goal_name"]) != "shido")
-    throw new InvalidOperationException("Smoke seed must use the default goal_palaces: [shido].");
-Console.WriteLine("Connected. Default seed exposes 231 locations, with Compendium Sanity off and 5 checks in each of 8 chest-bearing Mementos Paths.");
+    throw new InvalidOperationException("Server slot data is not the expected 204-location default test world.");
+if (Convert.ToString(successful.SlotData["goal_name"]) != "yaldabaoth")
+    throw new InvalidOperationException("Smoke seed must use the default goal_palaces: [yaldabaoth].");
+Console.WriteLine("Connected. Default seed exposes 204 locations, with Compendium Sanity off and 5 checks in each of 7 chest-bearing Mementos Paths.");
+var activeIds = Newtonsoft.Json.Linq.JArray.FromObject(successful.SlotData["active_location_ids"]).ToObject<long[]>()!;
+if (activeIds.Length != 204 || !activeIds.ToHashSet().SetEquals(session.Locations.AllLocations) ||
+    activeIds.Contains(0x50520187) || activeIds.Contains(0x505204A0))
+    throw new InvalidOperationException("Active locations dont match goal cutoff.");
+var allScouted = await session.Locations.ScoutLocationsAsync(activeIds);
+if (allScouted.Count != activeIds.Length)
+    throw new InvalidOperationException("Unable to scout every enabled location.");
 const long shopFirstId = 0x50520C00;
-var scout = await session.Locations.ScoutLocationsAsync([armoryLocationId, shidoClearLocationId, shopFirstId]);
+var scout = await session.Locations.ScoutLocationsAsync([armoryLocationId, yaldabaothClearLocationId, shopFirstId]);
 if (scout[shopFirstId].LocationName != "Shop Item #1")
     throw new InvalidOperationException("Numbered shop location identity is incorrect.");
 Console.WriteLine($"Shop scout: {scout[shopFirstId].LocationName} -> {scout[shopFirstId].ItemName} ({scout[shopFirstId].Flags}).");
 Console.WriteLine($"Scout: {scout[armoryLocationId].LocationName} -> {scout[armoryLocationId].ItemName}.");
-Console.WriteLine($"Scout: {scout[shidoClearLocationId].LocationName} -> {scout[shidoClearLocationId].ItemName}.");
+Console.WriteLine($"Scout: {scout[yaldabaothClearLocationId].LocationName} -> {scout[yaldabaothClearLocationId].ItemName}.");
 
 InspectItems();
 await session.Locations.CompleteLocationChecksAsync(armoryLocationId);
 Console.WriteLine("Randomized Armory chest check sent.");
 if (!victoryReceived.Task.IsCompleted)
 {
-    await session.Locations.CompleteLocationChecksAsync(shidoClearLocationId);
-    Console.WriteLine("Shido Palace-clear check sent.");
+    await session.Locations.CompleteLocationChecksAsync(yaldabaothClearLocationId);
+    Console.WriteLine("Yaldabaoth boss-clear check sent.");
 }
 
 await victoryReceived.Task.WaitAsync(TimeSpan.FromSeconds(10));
 session.SetGoalAchieved();
-Console.WriteLine("Protocol smoke test passed; Shido Victory received and goal status sent.");
+Console.WriteLine("Protocol smoke test passed; Yaldabaoth Victory received and goal status sent.");
 await session.Socket.DisconnectAsync();

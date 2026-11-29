@@ -26,6 +26,7 @@ internal sealed class TvBundleCatalog
         Bundles = bundles;
         NativeItems = nativeItems;
         _byItemId = bundles.Concat(nativeItems).ToDictionary(bundle => bundle.ItemId);
+        _byItemId[0x50521002] = new TvBundle { ItemId = 0x50521002, Name = "5,000 Yen", MoneyAmount = 5000 };
     }
 
     public static TvBundleCatalog Load()
@@ -72,6 +73,8 @@ internal sealed class TvBundleDocument
 
 internal sealed class TvBundle
 {
+    public int MoneyAmount { get; set; }
+
     [JsonPropertyName("name")]
     public string Name { get; set; } = "";
 

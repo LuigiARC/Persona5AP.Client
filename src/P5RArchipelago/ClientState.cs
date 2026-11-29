@@ -2,7 +2,7 @@ namespace P5RArchipelago;
 
 internal sealed class ClientState
 {
-    public int FormatVersion { get; set; } = 16;
+    public int FormatVersion { get; set; } = 18;
     public string ServerAddress { get; set; } = "";
     public string SlotName { get; set; } = "";
     public string CatalogIdentity { get; set; } = "";
@@ -32,6 +32,13 @@ internal sealed class ClientState
     public int PendingTvBundleContentIndex { get; set; }
     public List<int> PendingTvBundleContentIndices { get; set; } = [];
 
+    public bool InventoryClaimHistoryInitialized { get; set; }
+    public List<long> ClaimedInventoryItemIds { get; set; } = [];
+    public string RescueGameSessionId { get; set; } = "";
+    public int GameStartClaimIndex { get; set; }
+    public int? LastClaimAllHistoryIndex { get; set; }
+    public List<RescueInventoryReward> RescueInventoryRewards { get; set; } = [];
+
     public int BootstrapPreparationVersion { get; set; }
 
     public int ActiveApPalaceMajor { get; set; }
@@ -42,4 +49,12 @@ internal sealed class PartyLevelPendingApplication
 {
     public int Credits { get; set; }
     public int ExpectedLevel { get; set; }
+}
+
+internal enum RescueClaimScope { Last, SinceGameStart, All }
+
+internal sealed class RescueInventoryReward
+{
+    public long ItemId { get; set; }
+    public int ContentIndex { get; set; }
 }

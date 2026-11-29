@@ -98,6 +98,7 @@ internal sealed class ApClient : IDisposable
     private int _requiredPalaceClearTokens;
     private int _requiredPalaceGoalCount;
     private int _slotMementosChestsPerPath;
+    private HashSet<long>? _activeLocationIds;
     private bool _progressivePalaceAccess = true;
     private bool _compendiumSanity;
     private int _requiredCompendiumEntryTokens;
@@ -160,15 +161,26 @@ internal sealed class ApClient : IDisposable
     public long[] PendingTvBundleItemIds => _state.PendingTvBundleItemIds;
     public int BootstrapPreparationVersion => _state.BootstrapPreparationVersion;
     public void AcknowledgeTvBundle(long itemId) => _state.RemovePendingTvBundle(itemId);
+    public void BeginClaimAll() => _state.BeginClaimAll();
     public bool HasPendingInventoryRewards => _state.HasPendingInventoryRewards;
     public (long ItemId, int ContentIndex)? PendingInventoryReward => _state.PendingInventoryReward;
     public void AdvanceInventoryReward(long itemId, int contentIndex) => _state.AdvanceInventoryReward(itemId, contentIndex);
     public bool PrioritizePendingInventoryReward(int index, long itemId) => _state.PrioritizePendingInventoryReward(index, itemId);
     public void MarkBootstrapPrepared(int version) => _state.MarkBootstrapPrepared(version);
+    public bool YaldabaothGoalEnabled { get; private set; }
+
     public bool CompendiumSanity => _compendiumSanity;
     public (int Major, uint? SaveSlot) ActiveApPalace => _state.ActiveApPalace;
     public void SetActiveApPalace(int major, uint? saveSlot) => _state.SetActiveApPalace(major, saveSlot);
     public void ClearActiveApPalace() => _state.ClearActiveApPalace();
+    public void BeginGameSession(string sessionId) => _state.BeginGameSession(sessionId);
+    public int RescueClaimCount(RescueClaimScope scope) => _state.RescueClaimCount(scope);
+    public int QueueRescueClaims(RescueClaimScope scope) => _state.QueueRescueClaims(scope);
+    public int PendingRescueClaimCount => _state.PendingRescueClaimCount;
+    public (long ItemId, int ContentIndex)? PendingRescueReward => _state.PendingRescueReward;
+    public void AdvanceRescueReward(long itemId, int index) => _state.AdvanceRescueReward(itemId, index);
+    public void CompleteRescueReward(long itemId) => _state.CompleteRescueReward(itemId);
+
     public int PendingDeathLinkCount => Volatile.Read(ref _pendingDeathLinks);
 
     /// <summary>Consumes one queued DeathLink and returns its configured max-HP damage.
@@ -224,6 +236,7 @@ internal sealed class ApClient : IDisposable
             return null;
         var locationId = MementosGenericChestBaseId
             + (path - 1) * MementosChestsPerPathMax + next - 1;
+        if (_activeLocationIds is not null && !_activeLocationIds.Contains(locationId)) return null;
         return _locationRewardNames.TryGetValue(locationId, out var name)
             ? name : "AP Item (connect to identify)";
     }
@@ -306,7 +319,8 @@ internal sealed class ApClient : IDisposable
         if (_session.Socket.Connected && _worldCompatible)
         {
             var alreadyChecked = _session.Locations.AllLocationsChecked.ToHashSet();
-            candidates = candidates.Where(locationId => !alreadyChecked.Contains(locationId));
+            candidates = candidates.Where(locationId => !alreadyChecked.Contains(locationId) &&
+                (_activeLocationIds is null || _activeLocationIds.Contains(locationId)));
         }
 
         var added = _state.AddPendingLocations(candidates);
@@ -396,12 +410,33 @@ internal sealed class ApClient : IDisposable
         // protocols keep their world-specific rules; reserved location IDs do not shift.
         if (!login.SlotData.TryGetValue("client_version", out var clientVersionRaw) ||
             !int.TryParse(Convert.ToString(clientVersionRaw), out var clientVersion) ||
-            clientVersion is not (8 or 9 or 10 or 11 or 12 or 13))
+            clientVersion is not (8 or 9 or 10 or 11 or 12 or 13 or 14 or 15 or 16))
         {
-            _log.Error($"Slot-data mismatch for 'client_version': expected compatible protocol 8–13, got '{clientVersionRaw ?? "<missing>"}'.");
+            _log.Error($"Slot-data mismatch for 'client_version': expected compatible protocol 8–16, got '{clientVersionRaw ?? "<missing>"}'.");
             return false;
         }
 
+        _activeLocationIds = null;
+        if (clientVersion >= 15)
+        {
+            if (!login.SlotData.TryGetValue("active_location_ids", out var activeRaw) ||
+                !login.SlotData.TryGetValue("total_location_count", out var totalRaw))
+            {
+                _log.Error("seed is missing its active location ids.");
+                return false;
+            }
+            var ids = Newtonsoft.Json.Linq.JArray.FromObject(activeRaw).ToObject<long[]>()!;
+            _activeLocationIds = ids.ToHashSet();
+            if (_activeLocationIds.Count != Convert.ToInt32(totalRaw) || ids.Length != _activeLocationIds.Count)
+            {
+                _log.Error("seed has inconsistent location ids");
+                return false;
+            }
+        }
+
+        YaldabaothGoalEnabled = clientVersion >= 14 &&
+            login.SlotData.TryGetValue("goal_yaldabaoth", out var yaldabaothRaw) &&
+            bool.TryParse(Convert.ToString(yaldabaothRaw), out var yaldabaoth) && yaldabaoth;
         _partyLevelItemsEnabled = clientVersion >= 10;
         _iwelethChestsEnabled = clientVersion < 12;
         DepthsAccessTier = clientVersion >= 12 ? 7 : 4;
@@ -489,7 +524,9 @@ internal sealed class ApClient : IDisposable
 
         _compendiumSanity = login.SlotData.TryGetValue("compendium_sanity", out var compendiumRaw) &&
             bool.TryParse(Convert.ToString(compendiumRaw), out var compendiumSanity) && compendiumSanity;
-        var expectedPersonaChecks = _compendiumSanity ? _personas.Locations.Count : 0;
+        var expectedPersonaChecks = _compendiumSanity
+            ? _personas.Locations.Count(location => _activeLocationIds is null || _activeLocationIds.Contains(location.LocationId))
+            : 0;
         if (!login.SlotData.TryGetValue("persona_check_count", out var personaCountRaw) ||
             !int.TryParse(Convert.ToString(personaCountRaw), out var personaCheckCount) ||
             personaCheckCount != expectedPersonaChecks)
@@ -508,7 +545,7 @@ internal sealed class ApClient : IDisposable
 
         if (!login.SlotData.TryGetValue("required_palace_clear_tokens", out var requiredRaw) ||
             !int.TryParse(Convert.ToString(requiredRaw), out _requiredPalaceClearTokens) ||
-            _requiredPalaceClearTokens is < 0 or > 8)
+            (_requiredPalaceClearTokens < 0 || _requiredPalaceClearTokens > (YaldabaothGoalEnabled ? 9 : 8)))
         {
             _log.Error($"Invalid required_palace_clear_tokens slot data: '{requiredRaw ?? "<missing>"}'.");
             return false;
@@ -516,7 +553,7 @@ internal sealed class ApClient : IDisposable
 
         if (!login.SlotData.TryGetValue("required_palace_goal_count", out var palaceGoalRaw) ||
             !int.TryParse(Convert.ToString(palaceGoalRaw), out _requiredPalaceGoalCount) ||
-            _requiredPalaceGoalCount is < 0 or > 8)
+            (_requiredPalaceGoalCount < 0 || _requiredPalaceGoalCount > (YaldabaothGoalEnabled ? 9 : 8)))
         {
             _log.Error($"Invalid required_palace_goal_count slot data: '{palaceGoalRaw ?? "<missing>"}'.");
             return false;
@@ -605,6 +642,7 @@ internal sealed class ApClient : IDisposable
         else
             foreach (var confidant in _confidants.Locations) ids.Add(confidant.LocationId);
 
+        if (_activeLocationIds is not null) ids.IntersectWith(_activeLocationIds);
         var result = await _session.Locations.ScoutLocationsAsync([.. ids]);
         if (_cancellation.IsCancellationRequested) return;
         foreach (var pair in result)
@@ -646,9 +684,11 @@ internal sealed class ApClient : IDisposable
             var pending = _state.PendingLocations;
             if (pending.Length == 0) return;
 
-            await _session.Locations.CompleteLocationChecksAsync(pending);
+            var activePending = pending.Where(id => _activeLocationIds is null || _activeLocationIds.Contains(id)).ToArray();
+            if (activePending.Length > 0)
+                await _session.Locations.CompleteLocationChecksAsync(activePending);
             _state.RemovePendingLocations(pending);
-            _log.Info($"Reported {pending.Length} queued location check(s).");
+            _log.Info($"Reported {activePending.Length} enabled location check(s).");
         }
         catch (Exception ex)
         {
@@ -674,6 +714,9 @@ internal sealed class ApClient : IDisposable
         {
             if (_cancellation.IsCancellationRequested || !_worldCompatible) return;
             var index = _state.NextReceivedItemIndex;
+            if (_session.Items.AllItemsReceived.Count >= index)
+                _state.InitializeInventoryClaimHistory(_session.Items.AllItemsReceived.Take(index)
+                    .Where(item => _tvBundles.TryGet(item.ItemId, out _)).Select(item => item.ItemId));
             while (index < _session.Items.AllItemsReceived.Count)
             {
                 var item = _session.Items.AllItemsReceived[index];

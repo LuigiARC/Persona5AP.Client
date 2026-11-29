@@ -5,6 +5,7 @@ namespace P5RArchipelago;
 
 internal sealed partial class ArchipelagoMod
 {
+    private readonly string _gameSessionId = Guid.NewGuid().ToString("N");
     private readonly string _configDirectory;
     private readonly string _catalogIdentity;
     private readonly Config _runtimeConfig;
@@ -47,12 +48,15 @@ internal sealed partial class ArchipelagoMod
             ServerPassword = settings.Password, ConnectOnStartup = settings.AutoConnect,
             HubMenuHotkey = _runtimeConfig.HubMenuHotkey, LogAllChestFlags = _runtimeConfig.LogAllChestFlags,
             ReconcileOpenedChests = _runtimeConfig.ReconcileOpenedChests };
-        return new ApClient(config, new StateStore(profile, settings.Host, settings.Slot, _catalogIdentity, _log),
+        var client = new ApClient(config, new StateStore(profile, settings.Host, settings.Slot, _catalogIdentity, _log),
             _catalog, _palaces, _confidants, _personas, _tvBundles, _log);
+        client.BeginGameSession(_gameSessionId);
+        return client;
     }
 
     private string? GetConnectionMenuText(ushort item)
     {
+        if (GetRescueMenuText(item) is { } rescueText) return rescueText;
         if (GetPendingItemsMenuText(item) is { } pendingText) return pendingText;
         // Reserved UI-only IDs must never fall through to out-of-catalog vanilla key items,
         // even when the synthetic CMM bridge failed to initialize. No real inventory uses them.

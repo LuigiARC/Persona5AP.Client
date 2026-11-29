@@ -68,6 +68,7 @@ internal sealed partial class ArchipelagoMod
         }
         if (id == 900214)
         {
+            _apClient.BeginClaimAll();
             var claimed = _inventoryRewards.Apply(int.MaxValue);
             _pendingItemsNotice = claimed > 0 ? $"Claimed {claimed}" :
                 _apClient.HasPendingInventoryRewards ? "Delivery deferred; try again" : "";

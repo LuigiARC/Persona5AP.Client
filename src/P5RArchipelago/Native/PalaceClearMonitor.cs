@@ -23,7 +23,11 @@ internal sealed class PalaceClearMonitor
     private readonly Func<PalaceLocation, bool> _maySetCallingCard;
     private readonly Func<PalaceLocation, bool> _mayReportClear;
     private readonly Log _log;
+    private readonly Func<uint, bool> _mayEnablePartyFlag;
 
+    internal const uint YaldabaothClearFlag = 0x20000C1C;
+    internal const long YaldabaothLocationId = 0x50520188;
+    public event Action? YaldabaothCleared;
     public event Action<PalaceLocation>? PalaceCleared;
     public event Action<PalaceLocation>? CallingCardSent;
     public event Action<PalaceLocation>? CallingCardBlocked;
@@ -31,12 +35,13 @@ internal sealed class PalaceClearMonitor
     public PalaceClearMonitor(IReloadedHooks hooks, AddressScanner scanner, PalaceCatalog catalog,
         Func<PalaceLocation, bool> maySetCallingCard,
         Func<PalaceLocation, bool> mayReportClear,
-        Log log)
+        Log log, Func<uint, bool>? mayEnablePartyFlag = null)
     {
         _catalog = catalog;
         _maySetCallingCard = maySetCallingCard;
         _mayReportClear = mayReportClear;
         _log = log;
+        _mayEnablePartyFlag = mayEnablePartyFlag ?? (_ => true);
         var getArgumentAddress = scanner.FindUnique("GetFlowscriptInt4Arg", GetFlowIntArgumentPattern);
         _getArgument = hooks.CreateWrapper<GetFlowIntArgument>(getArgumentAddress, out _);
         var bitOnAddress = scanner.FindUnique("BIT_ON", BitOnPattern);
@@ -55,6 +60,8 @@ internal sealed class PalaceClearMonitor
             _log.Error($"Could not inspect BIT_ON argument: {ex.Message}");
             return _bitOnHook.OriginalFunction();
         }
+
+        if (!_mayEnablePartyFlag(flag)) return 1;
 
         // Several Palace field scripts set their story calling-card bit when the route is
         // secured. In AP those scripts can run months away from their vanilla calendar and
@@ -75,6 +82,8 @@ internal sealed class PalaceClearMonitor
         }
 
         var result = _bitOnHook.OriginalFunction();
+        if (flag == YaldabaothClearFlag)
+            YaldabaothCleared?.Invoke();
         if (_catalog.TryGetByClearFlag(flag, out palace))
         {
             if (_mayReportClear(palace))

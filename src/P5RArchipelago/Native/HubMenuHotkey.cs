@@ -18,6 +18,7 @@ internal sealed class HubMenuHotkey : IDisposable
     private readonly HubFlowRunner _hubFlow;
     // private readonly IntPtr _sequenceRootAddress;
     private readonly int _virtualKey;
+    private readonly uint _procedureIndex;
     private readonly Func<bool> _tryBegin;
     private readonly Action _cancelBegin;
     // private readonly Func<bool> _allowWhenFieldProbeFails;
@@ -28,10 +29,11 @@ internal sealed class HubMenuHotkey : IDisposable
     // public HubMenuHotkey(AddressScanner scanner, HubFlowRunner hubFlow, string keyName,
         // Func<bool> tryBegin, Action cancelBegin, Func<bool> allowWhenFieldProbeFails, Log log)
     public HubMenuHotkey(HubFlowRunner hubFlow, string keyName,
-        Func<bool> tryBegin, Action cancelBegin, Log log)
+        Func<bool> tryBegin, Action cancelBegin, Log log, uint procedureIndex = 30)
     {
         _log = log;
         _hubFlow = hubFlow;
+        _procedureIndex = procedureIndex;
         _tryBegin = tryBegin;
         _cancelBegin = cancelBegin;
         // _allowWhenFieldProbeFails = allowWhenFieldProbeFails;
@@ -85,12 +87,12 @@ internal sealed class HubMenuHotkey : IDisposable
 
         try
         {
-            // Procedure30 is the native root with Connection, Shop and Warps submenus.
-            _hubFlow.Run(30);
+            // Procedure30 opens the hub and procedure40 is the dedicated rescue menu.
+            _hubFlow.Run(_procedureIndex);
             // _log.Info(fieldActive
                 // ? "Opened the Archipelago hotkey menu."
                 // : "Opened the Archipelago hotkey menu using the active-Palace fallback.");
-            _log.Info("Opened the Archipelago hotkey menu.");
+            _log.Info($"Opened Archipelago menu {_procedureIndex}.");
         }
         catch (Exception ex)
         {
