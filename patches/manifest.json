@@ -173,8 +173,8 @@
       "path": "en.cpk/script/field/FSCR8000_002_000.BF",
       "patch": "024.p5apdiff",
       "original_sha256": "586c13abe622581a95812267ac68844018cad3d8c45d8a10185fd55f0ac6c7c1",
-      "modified_sha256": "02d31f58d6c2fb151384940da5aa3583403311b702f2171d83e68f41cffd7daf",
-      "patch_sha256": "edc3ace6cb4616d4fb6f9b305cb54cfe6b664d329d1bfb252155cfaeed528d60"
+      "modified_sha256": "640668c7ea8adb03044418051f9493537f3253efc156c804a0178aa9930799db",
+      "patch_sha256": "ec912e56ac93568488ce6f94a1584cd357d49708f625d908c5d706d26879d275"
     },
     {
       "path": "en.cpk/field/hit/FHIT_154_005_00.BF",
