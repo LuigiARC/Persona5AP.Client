@@ -285,8 +285,8 @@
       "path": "en.cpk/field/init/FINI_190_001.BF",
       "patch": "040.p5apdiff",
       "original_sha256": "64893fae5039d1f6905b3e22e922aeac3f8b20512fb128ec2817752d08fc67dc",
-      "modified_sha256": "d86b83217ab8fd6a9af8bfb851f32e6e1bed2ae5a717f8b8d4716a9e9bdf9aeb",
-      "patch_sha256": "e6293aa5ad0ef0ca09414dbe8ce10f93e1ee7fa8ae801cc1ff6eadea0889405e"
+      "modified_sha256": "8db4db1e22bc2abde13eff72a44fae55e29b7a41d27e1c9b8963736667cae860",
+      "patch_sha256": "078069caf761d3bbcbb31d86b0ed430e6ffe96612580a5b384ad01622f70b9b0"
     },
     {
       "path": "en.cpk/field/hit/FHIT_154_003_00.BF",
@@ -343,6 +343,20 @@
       "original_sha256": "948d5f5d962aef6230c45ded1bad8e92763a2126a9a8cc6c43cf4b8b58926dd6",
       "modified_sha256": "a6aa8639adc504d122b89fcd41690cd0d215def30186094d69f70cfd315cfdb3",
       "patch_sha256": "62c07e93dd268271f14b4d79eafa7d234180c02ecd00f623d9334a03783201c6"
+    },
+    {
+      "path": "en.cpk/field/init/FINI_010_003.BF",
+      "patch": "049.p5apdiff",
+      "original_sha256": "e45429da3bd4f29ba74011b639f0324f2be30bc7b5b0757b1a0456296aa6d05c",
+      "modified_sha256": "97d442648b156c534237bf8975e4a06d7c8fb2432e3e949c7b757e053fac3ffc",
+      "patch_sha256": "a0378b52e2cb230b402e7771d50352b95ae3b1ac8a0859efaf11c29051c400f6"
+    },
+    {
+      "path": "en.cpk/field/hit/FHIT_190_001_00.BF",
+      "patch": "050.p5apdiff",
+      "original_sha256": "3d0028e39a45d069d85ea8e929e7c875d1913eb923a0284883f4e93e65426a9a",
+      "modified_sha256": "e82d8b1d2406dcc1d09647eee9fd401145262d4f207416c16bb91d261233bdff",
+      "patch_sha256": "a2ed7510d1e7c074f6bfb8dbe204a82f3d51931438a5d21f6639562bf8bdd58e"
     }
   ]
 }
