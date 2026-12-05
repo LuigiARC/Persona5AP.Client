@@ -59,7 +59,7 @@ internal sealed class ApClient : IDisposable
         _state.MarkDepthsCallingCardSent();
         return true;
     }
-    public const int MementosChestsPerPathMax = 20;
+    public const int MementosChestsPerPathMax = 100;
 
     public static readonly IReadOnlyDictionary<long, string> PartyRecruitItems =
         new Dictionary<long, string>
@@ -440,13 +440,11 @@ internal sealed class ApClient : IDisposable
 
     private bool ApplySlotData(LoginSuccessful login)
     {
-        // Protocol12 omits Iweleth chest locations and corrects finale access. Older
-        // protocols keep their world-specific rules; reserved location IDs do not shift.
         if (!login.SlotData.TryGetValue("client_version", out var clientVersionRaw) ||
             !int.TryParse(Convert.ToString(clientVersionRaw), out var clientVersion) ||
-            clientVersion is not (8 or 9 or 10 or 11 or 12 or 13 or 14 or 15 or 16 or 17 or 18))
+            clientVersion != 20)
         {
-            _log.Error($"Slot-data mismatch for 'client_version': expected compatible protocol 8–18, got '{clientVersionRaw ?? "<missing>"}'.");
+            _log.Error($"Slot-data mismatch for 'client_version': expected protocol 20, got '{clientVersionRaw ?? "<missing>"}'.");
             return false;
         }
 

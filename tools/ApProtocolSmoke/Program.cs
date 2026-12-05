@@ -38,7 +38,7 @@ if (!login.Successful)
 }
 
 var successful = (LoginSuccessful)login;
-if (Convert.ToInt32(successful.SlotData["client_version"]) != 18 ||
+if (Convert.ToInt32(successful.SlotData["client_version"]) != 20 ||
     Convert.ToInt32(successful.SlotData["xp_multiplier"]) != 1 ||
     Convert.ToInt32(successful.SlotData["money_multiplier"]) != 1 ||
     Convert.ToInt32(successful.SlotData["item_multiplier"]) != 1 ||
@@ -52,6 +52,7 @@ if (Convert.ToInt32(successful.SlotData["client_version"]) != 18 ||
     Convert.ToBoolean(successful.SlotData["compendium_sanity"]) ||
     Convert.ToInt32(successful.SlotData["mementos_chests_per_path"]) != 5 ||
     Convert.ToInt32(successful.SlotData["mementos_path_count"]) != 9 ||
+    Convert.ToInt32(successful.SlotData["mementos_chests_per_path_max"]) != 100 ||
     Convert.ToInt32(successful.SlotData["total_location_count"]) != 265 ||
     !Convert.ToBoolean(successful.SlotData["death_link"]) ||
     Convert.ToInt32(successful.SlotData["death_link_damage_percent"]) != 30)
