@@ -369,8 +369,8 @@
       "path": "en.cpk/field/script/BOSS.BF",
       "patch": "052.p5apdiff",
       "original_sha256": "2c1d63f929dc53adf3cc14dc12acd7b752d097899c65aecd9239837b81a4719c",
-      "modified_sha256": "9401fb93b40e71fb4057e38345b44b8e1b58bb37ed1dd8e02d7f2242dd7f08f4",
-      "patch_sha256": "2208197e5c22b950d373791a6587a2af8e817e065170eb7aedff253dcd2b86e5"
+      "modified_sha256": "45a28f3d472c873d3401d187ef178202a116d4f8ef8f377e728b8c66ba52fb1a",
+      "patch_sha256": "832b251c50857a359f8c6d20b2aa78bd607592ddfb2e0137fb76a1ed2af67e7e"
     }
   ]
 }

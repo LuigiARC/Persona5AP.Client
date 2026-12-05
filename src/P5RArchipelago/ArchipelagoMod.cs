@@ -505,6 +505,8 @@ internal sealed partial class ArchipelagoMod : IDisposable
 
     private long? SyntheticFeatureOverride(uint featureId)
     {
+        if (featureId is >= 900280 and <= 900282)
+            return BossEntryPolicy.ShouldReturnAfterBoss(GetActiveApPalace(), featureId) ? 1 : 0;
         if (featureId == 900173) return _apClient.CanStartChalice ? 0 : 1;
         if (featureId == 900174) return _apClient.SendDepthsCallingCard() ? 1 : 0;
         if (featureId is BossCardUsesProgressionFeatureId or BossCardItemMissingFeatureId)
