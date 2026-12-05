@@ -14,6 +14,7 @@ internal sealed class ClientState
     public int ProgressiveAccessCount { get; set; }
     public int ProgressiveCallingCardCount { get; set; }
     public int ProgressiveMementosAccessCount { get; set; }
+    public bool DepthsCallingCardSent { get; set; }
 
     public HashSet<long> ReceivedPartyRecruitItemIds { get; set; } = [];
 

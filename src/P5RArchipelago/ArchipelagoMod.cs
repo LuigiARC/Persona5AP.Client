@@ -25,7 +25,7 @@ internal sealed partial class ArchipelagoMod : IDisposable
     private const uint ClearActiveApPalaceFeatureId = 900136;
     private const uint ConsumeDeathLinkDamageFeatureId = 900137;
     private const uint SetActiveApPalaceFeatureIdBase = 900140;
-    private const uint SetActiveApPalaceFeatureIdCount = 8;
+    private const uint SetActiveApPalaceFeatureIdCount = 9;
     private const uint BeginConfidantShopFeatureId = 900150;
     private const uint EndConfidantShopFeatureId = 900151;
     private const uint ConsumeConfidantShopReturnFeatureId = 900152;
@@ -469,6 +469,9 @@ internal sealed partial class ArchipelagoMod : IDisposable
             ? _apClient.ProgressiveCallingCardCount >= palace.ProgressiveIndex
             : _apClient.HasReceivedMergedPalaceItem(palace.MergedAccessItemId);
 
+    private bool HasSentCallingCard(PalaceLocation palace) =>
+        palace.Key == "yaldabaoth" ? _apClient.DepthsCallingCardSent : _bitFlags.IsSet(palace.CallingCardFlag);
+
     private bool MayReportPalaceClear(PalaceLocation palace)
     {
         // Save 13 deliberately carries Kamoshida's vanilla clear bit so Mementos is open.
@@ -502,6 +505,8 @@ internal sealed partial class ArchipelagoMod : IDisposable
 
     private long? SyntheticFeatureOverride(uint featureId)
     {
+        if (featureId == 900173) return _apClient.CanStartChalice ? 0 : 1;
+        if (featureId == 900174) return _apClient.SendDepthsCallingCard() ? 1 : 0;
         if (featureId is BossCardUsesProgressionFeatureId or BossCardItemMissingFeatureId)
         {
             var palace = GetActiveApPalace();
@@ -514,8 +519,9 @@ internal sealed partial class ArchipelagoMod : IDisposable
             featureId < BlockUnavailableBossFeatureIdBase + 8)
         {
             return BossEntryPolicy.ShouldReturn(GetActiveApPalace(),
-                (int)(featureId - BlockUnavailableBossFeatureIdBase + 1),
-                HasCallingCardAccess, palace => _bitFlags.IsSet(palace.CallingCardFlag)) ? 1 : 0;
+                _palaces.Locations.Single(palace => palace.AccessSyntheticFeatureId ==
+                    900000 + featureId - BlockUnavailableBossFeatureIdBase).ProgressiveIndex,
+                HasCallingCardAccess, HasSentCallingCard) ? 1 : 0;
         }
         if (featureId == BeginAutomaticRewardsFeatureId)
             return _automaticRewards?.TryBegin() == true ? 1 : 0;
@@ -668,11 +674,11 @@ internal sealed partial class ArchipelagoMod : IDisposable
         if (featureId >= SetActiveApPalaceFeatureIdBase &&
             featureId < SetActiveApPalaceFeatureIdBase + SetActiveApPalaceFeatureIdCount)
         {
-            var progressiveIndex = (int)(featureId - SetActiveApPalaceFeatureIdBase) + 1;
-            var palace = _palaces.Locations.FirstOrDefault(location => location.ProgressiveIndex == progressiveIndex);
+            var accessFeatureId = 900000 + featureId - SetActiveApPalaceFeatureIdBase;
+            var palace = _palaces.Locations.FirstOrDefault(location => location.AccessSyntheticFeatureId == accessFeatureId);
             if (palace is null)
             {
-                _log.Error($"Could not start AP Palace session for unknown tier {progressiveIndex}.");
+                _log.Error($"Could not start Palace {accessFeatureId}.");
                 return 0;
             }
 
@@ -885,13 +891,13 @@ internal sealed partial class ArchipelagoMod : IDisposable
                 .Where(location => _bitFlags.IsSet(location.ClearFlag))
                 .ToArray();
             var sweptChestIds = clearedPalaces
-                .SelectMany(palace => _catalog.PalaceChestIds(palace.Major))
+                .SelectMany(PalaceChestIds)
                 .ToArray();
             var sentCallingCards = _palaces.Locations
                 // A stale vanilla/base-save card flag must never manufacture an AP check
                 // before this world has actually supplied the corresponding permission item.
                 .Where(HasCallingCardAccess)
-                .Where(location => _bitFlags.IsSet(location.CallingCardFlag))
+                .Where(HasSentCallingCard)
                 .Select(location => location.CallingCardLocationId)
                 .ToArray();
             var confidantAbilities = _apClient.NumberedShopEnabled ? [] : _confidantMonitor?.ReadCurrentlyEnabled()
@@ -917,9 +923,13 @@ internal sealed partial class ArchipelagoMod : IDisposable
             _log.Info("Defeated Yaldabaoth; queued the Qliphoth World goal check.");
     }
 
+    private long[] PalaceChestIds(PalaceLocation palace) => palace.Key == "yaldabaoth"
+        ? _catalog.PalaceChestIds(161).Concat(_catalog.PalaceChestIds(160)).ToArray()
+        : _catalog.PalaceChestIds(palace.Major);
+
     private void OnPalaceCleared(PalaceLocation palace)
     {
-        var chestIds = _catalog.PalaceChestIds(palace.Major);
+        var chestIds = PalaceChestIds(palace);
         // One durable batch, with server-checked and locally pending IDs deduplicated by
         // the existing queue. This never opens native chests or grants their vanilla items.
         var queued = _apClient.QueueLocations(new[] { palace.LocationId }.Concat(chestIds));

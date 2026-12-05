@@ -136,7 +136,7 @@ internal sealed unsafe class PalaceShopTabHook : IDisposable
                     page = Math.Abs(_hover) == 2 ? _hover / 2 : 0;
                 }
                 if (view is not null &&
-                    (tier != 0 && view.TierCount > 1 || page != 0 && view.PageCount > 1 && view.Tier <= view.UnlockedTiers))
+                    (tier != 0 && view.TierCount > 1 || page != 0 && view.CanPage))
                 {
                     var child = Marshal.ReadIntPtr(shop);
                     var draw = child == IntPtr.Zero ? IntPtr.Zero : Marshal.ReadIntPtr(child + 0x48);
@@ -232,13 +232,10 @@ internal sealed unsafe class PalaceShopTabHook : IDisposable
             MenuText(HeaderX + HeaderWidth - 22, HeaderY + 13, _hover == 1 ? 0x000000FF : 0xFFFFFFFF, 30, ">", 8);
         }
         Panel(FooterX, FooterY, FooterWidth, FooterHeight, 0, 0x000000D8);
-        var status = view.Tier > view.UnlockedTiers
-            ? $"LOCKED - Palace Access {view.Tier}"
-            : $"Page {view.Page + 1}/{view.PageCount}    {view.Remaining} remaining";
-        MenuText(FooterX + 44, FooterY + 8, 0xFFFFFFFF, 24, status);
+        MenuText(FooterX + 44, FooterY + 8, 0xFFFFFFFF, 24, view.Status);
         MenuText(FooterX + 12, FooterY + 32, 0xFFFFFFFF, 20,
-            view.PageCount > 1 && view.Tier <= view.UnlockedTiers ? "A / D: Palace    Q / E: Page" : "A / D: Palace");
-        if (view.PageCount > 1 && view.Tier <= view.UnlockedTiers)
+            view.CanPage ? "A / D: Palace    Q / E: Page" : "A / D: Palace");
+        if (view.CanPage)
         {
             MenuText(FooterX + 12, FooterY + 7, _hover == -2 ? 0xFF0033FF : 0xFFFFFFFF, 24, "<");
             MenuText(FooterX + FooterWidth - 26, FooterY + 7, _hover == 2 ? 0xFF0033FF : 0xFFFFFFFF, 24, ">");

@@ -52,6 +52,21 @@ internal sealed class StateStore
         get { lock (_lock) return _state.ProgressiveMementosAccessCount; }
     }
 
+    public bool DepthsCallingCardSent
+    {
+        get { lock (_lock) return _state.DepthsCallingCardSent; }
+    }
+
+    public void MarkDepthsCallingCardSent()
+    {
+        lock (_lock)
+        {
+            if (_state.DepthsCallingCardSent) return;
+            _state.DepthsCallingCardSent = true;
+            SaveLocked();
+        }
+    }
+
     public int RecordProgressiveAccessItem(int nextReceivedItemIndex)
     {
         lock (_lock)

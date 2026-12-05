@@ -29,10 +29,36 @@ internal sealed class ApClient : IDisposable
     public const int MementosPathCount = 9;
     private bool _iwelethChestsEnabled = true;
     public int DepthsAccessTier { get; private set; } = 4;
-    public bool HasDepthsAccess => DepthsAccessTier == 7 && !_progressivePalaceAccess
-        ? _palaces.Locations.Any(palace => palace.Key == "shido" &&
-            _state.HasReceivedMergedPalaceItem(palace.MergedAccessItemId))
-        : PalaceProgressCount >= DepthsAccessTier;
+    public bool HasDepthsAccess => _progressivePalaceAccess
+        ? ProgressiveAccessCount >= DepthsAccessTier
+        : _palaces.Locations.Any(palace => palace.Key == "yaldabaoth" &&
+            _state.HasReceivedMergedPalaceItem(palace.MergedAccessItemId));
+    public const long DepthsCallingCardLocationId = 0x5052_0198;
+    public bool DepthsCallingCardSent
+    {
+        get
+        {
+            if (_state.DepthsCallingCardSent) return true;
+            if (!_state.PendingLocations.Contains(DepthsCallingCardLocationId) &&
+                !(ConnectionReady && _session.Locations.AllLocationsChecked.Contains(DepthsCallingCardLocationId)))
+                return false;
+            _state.MarkDepthsCallingCardSent();
+            return true;
+        }
+    }
+    public bool HasDepthsCallingCard => _progressivePalaceAccess
+        ? ProgressiveCallingCardCount >= DepthsAccessTier
+        : HasDepthsAccess;
+    public bool CanStartChalice => BossEntryPolicy.CanStartChalice(
+        HasDepthsAccess, HasDepthsCallingCard, DepthsCallingCardSent);
+    public bool SendDepthsCallingCard()
+    {
+        if (!ConnectionReady || !HasDepthsAccess || !HasDepthsCallingCard) return false;
+        var queued = QueueLocation(DepthsCallingCardLocationId);
+        if (queued == 0 && !DepthsCallingCardSent) return false;
+        _state.MarkDepthsCallingCardSent();
+        return true;
+    }
     public const int MementosChestsPerPathMax = 20;
 
     public static readonly IReadOnlyDictionary<long, string> PartyRecruitItems =
@@ -418,9 +444,9 @@ internal sealed class ApClient : IDisposable
         // protocols keep their world-specific rules; reserved location IDs do not shift.
         if (!login.SlotData.TryGetValue("client_version", out var clientVersionRaw) ||
             !int.TryParse(Convert.ToString(clientVersionRaw), out var clientVersion) ||
-            clientVersion is not (8 or 9 or 10 or 11 or 12 or 13 or 14 or 15 or 16 or 17))
+            clientVersion is not (8 or 9 or 10 or 11 or 12 or 13 or 14 or 15 or 16 or 17 or 18))
         {
-            _log.Error($"Slot-data mismatch for 'client_version': expected compatible protocol 8–17, got '{clientVersionRaw ?? "<missing>"}'.");
+            _log.Error($"Slot-data mismatch for 'client_version': expected compatible protocol 8–18, got '{clientVersionRaw ?? "<missing>"}'.");
             return false;
         }
 
@@ -447,18 +473,18 @@ internal sealed class ApClient : IDisposable
             bool.TryParse(Convert.ToString(yaldabaothRaw), out var yaldabaoth) && yaldabaoth;
         _partyLevelItemsEnabled = clientVersion >= 10;
         _iwelethChestsEnabled = clientVersion < 12;
-        DepthsAccessTier = clientVersion >= 12 ? 7 : 4;
+        DepthsAccessTier = clientVersion >= 18 ? 8 : clientVersion >= 12 ? 7 : 4;
         NumberedShopEnabled = clientVersion >= 11;
         BalancedShopTiers = clientVersion >= 17;
         ShopPalaceTierCount = 8;
         if (login.SlotData.TryGetValue("goal_stage", out var stageRaw))
         {
-            if (!int.TryParse(Convert.ToString(stageRaw), out var stage) || stage is < 2 or > 16)
+            if (!int.TryParse(Convert.ToString(stageRaw), out var stage) || stage is < 2 or > 18)
             {
                 _log.Error("Invalid Shop Palace tier count");
                 return false;
             }
-            ShopPalaceTierCount = Math.Clamp(stage / 2, 1, 8);
+            ShopPalaceTierCount = Math.Clamp(stage / 2, 1, 9);
         }
         ShopItemCount = 0;
         if (NumberedShopEnabled)

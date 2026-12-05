@@ -1,5 +1,5 @@
 {
-  "catalog_version": 9,
+  "catalog_version": 10,
   "locations": [
     {
       "key": "kamoshida",
@@ -114,6 +114,22 @@
       "merged_access_item_id": 1347555366
     },
     {
+      "key": "yaldabaoth",
+      "name": "Qliphoth World - Defeat Yaldabaoth",
+      "location_id": 1347551624,
+      "major": 161,
+      "entry_minor": 1,
+      "entry_position": 0,
+      "calling_card_name": "Depths of Mementos - Send Calling Card",
+      "calling_card_location_id": 1347551640,
+      "calling_card_flag": 0,
+      "clear_flag": 536874012,
+      "access_synthetic_feature_id": 900008,
+      "calling_card_synthetic_feature_id": 900018,
+      "progressive_index": 8,
+      "merged_access_item_id": 1347555368
+    },
+    {
       "key": "maruki",
       "name": "Laboratory of Melancholy - Palace Clear",
       "location_id": 1347551495,
@@ -126,7 +142,7 @@
       "clear_flag": 536875008,
       "access_synthetic_feature_id": 900007,
       "calling_card_synthetic_feature_id": 900017,
-      "progressive_index": 8,
+      "progressive_index": 9,
       "merged_access_item_id": 1347555367
     }
   ],

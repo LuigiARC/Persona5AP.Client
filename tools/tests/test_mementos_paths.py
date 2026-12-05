@@ -20,7 +20,7 @@ class MementosPathTests(unittest.TestCase):
     def test_transit_block_is_reserved_not_reused(self):
         source = (ROOT / "src/P5RArchipelago/ApClient.cs").read_text()
         self.assertIn("_iwelethChestsEnabled = clientVersion < 12", source)
-        self.assertIn("DepthsAccessTier = clientVersion >= 12 ? 7 : 4", source)
+        self.assertIn("DepthsAccessTier = clientVersion >= 18 ? 8 : clientVersion >= 12 ? 7 : 4", source)
         self.assertIn("if (path != 8 || _iwelethChestsEnabled)", source)
 
     @unittest.skipUnless((PRIVATE / "src/P5RArchipelago/Hub").is_dir(), "Optional private game sources unavailable")

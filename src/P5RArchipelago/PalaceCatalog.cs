@@ -28,7 +28,7 @@ internal sealed class PalaceCatalog
         ProgressiveCallingCardItemId = document.ProgressiveCallingCardItemId;
         Locations = document.Locations;
         _byClearFlag = Locations.ToDictionary(location => location.ClearFlag);
-        _byCallingCardFlag = Locations.ToDictionary(location => location.CallingCardFlag);
+        _byCallingCardFlag = Locations.Where(location => location.CallingCardFlag != 0).ToDictionary(location => location.CallingCardFlag);
         _byAccessSyntheticFeatureId = Locations.ToDictionary(location => location.AccessSyntheticFeatureId);
         _byCallingCardSyntheticFeatureId = Locations.ToDictionary(location => location.CallingCardSyntheticFeatureId);
         _byMergedAccessItemId = Locations.ToDictionary(location => location.MergedAccessItemId);
