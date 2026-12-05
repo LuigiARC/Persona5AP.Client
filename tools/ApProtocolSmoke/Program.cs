@@ -38,7 +38,7 @@ if (!login.Successful)
 }
 
 var successful = (LoginSuccessful)login;
-if (Convert.ToInt32(successful.SlotData["client_version"]) != 16 ||
+if (Convert.ToInt32(successful.SlotData["client_version"]) != 17 ||
     Convert.ToInt32(successful.SlotData["xp_multiplier"]) != 1 ||
     Convert.ToInt32(successful.SlotData["money_multiplier"]) != 1 ||
     Convert.ToInt32(successful.SlotData["item_multiplier"]) != 1 ||
@@ -46,22 +46,22 @@ if (Convert.ToInt32(successful.SlotData["client_version"]) != 16 ||
     Convert.ToInt32(successful.SlotData["palace_clear_count"]) != 8 ||
     Convert.ToInt32(successful.SlotData["calling_card_count"]) != 8 ||
     Convert.ToInt32(successful.SlotData["confidant_ability_count"]) != 157 ||
-    Convert.ToInt32(successful.SlotData["shop_item_count"]) != 20 ||
+    Convert.ToInt32(successful.SlotData["shop_item_count"]) != 70 ||
     !Convert.ToBoolean(successful.SlotData["grant_confidant_abilities"]) ||
     Convert.ToInt32(successful.SlotData["persona_check_count"]) != 0 ||
     Convert.ToBoolean(successful.SlotData["compendium_sanity"]) ||
     Convert.ToInt32(successful.SlotData["mementos_chests_per_path"]) != 5 ||
     Convert.ToInt32(successful.SlotData["mementos_path_count"]) != 9 ||
-    Convert.ToInt32(successful.SlotData["total_location_count"]) != 204 ||
+    Convert.ToInt32(successful.SlotData["total_location_count"]) != 254 ||
     !Convert.ToBoolean(successful.SlotData["death_link"]) ||
     Convert.ToInt32(successful.SlotData["death_link_damage_percent"]) != 30)
-    throw new InvalidOperationException("Server slot data is not the expected 204-location default test world.");
+    throw new InvalidOperationException("Server slot data is not the expected 254-location default test world.");
 if (Convert.ToString(successful.SlotData["goal_name"]) != "yaldabaoth")
     throw new InvalidOperationException("Smoke seed must use the default goal_palaces: [yaldabaoth].");
-Console.WriteLine("Connected. Default seed exposes 204 locations, with Compendium Sanity off and 5 checks in each of 7 chest-bearing Mementos Paths.");
+Console.WriteLine("Connected. Default seed exposes 254 locations, with Compendium Sanity off and 5 checks in each of 7 chest-bearing Mementos Paths.");
 var activeIds = Newtonsoft.Json.Linq.JArray.FromObject(successful.SlotData["active_location_ids"]).ToObject<long[]>()!;
-if (activeIds.Length != 204 || !activeIds.ToHashSet().SetEquals(session.Locations.AllLocations) ||
-    activeIds.Contains(0x50520187) || activeIds.Contains(0x505204A0))
+if (activeIds.Length != 254 || !activeIds.ToHashSet().SetEquals(session.Locations.AllLocations) ||
+    activeIds.Contains(0x50520187) || activeIds.Contains(0x505254A0))
     throw new InvalidOperationException("Active locations dont match goal cutoff.");
 var allScouted = await session.Locations.ScoutLocationsAsync(activeIds);
 if (allScouted.Count != activeIds.Length)

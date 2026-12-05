@@ -12,7 +12,7 @@ internal sealed partial class ArchipelagoMod
         _shopPalaceTier = Math.Clamp(_shopPalaceTier, 1, _apClient.ShopPalaceTierCount);
         var page = PalaceShopTiers.Build(_apClient.MissingNumberedShopLocations(),
             ApClient.ShopLocationBaseId, _apClient.ShopItemCount, _apClient.ShopPalaceTierCount,
-            _shopPalaceTier, _apClient.PalaceProgressCount, _shopPalacePages[_shopPalaceTier - 1], ShopRows.Length);
+            _shopPalaceTier, _apClient.PalaceProgressCount, _shopPalacePages[_shopPalaceTier - 1], ShopRows.Length, _apClient.BalancedShopTiers);
         _shopPalacePages[_shopPalaceTier - 1] = page.Index;
         _numberedShopPage = page.Locations;
         foreach (var cmmId in ShopRows) CacheNumberedShopOffer(cmmId);
@@ -30,7 +30,7 @@ internal sealed partial class ArchipelagoMod
         {
             var page = PalaceShopTiers.Build(_apClient.MissingNumberedShopLocations(),
                 ApClient.ShopLocationBaseId, _apClient.ShopItemCount, _apClient.ShopPalaceTierCount,
-                _shopPalaceTier, _apClient.PalaceProgressCount, _shopPalacePages[_shopPalaceTier - 1], ShopRows.Length);
+                _shopPalaceTier, _apClient.PalaceProgressCount, _shopPalacePages[_shopPalaceTier - 1], ShopRows.Length, _apClient.BalancedShopTiers);
             _shopPalacePages[_shopPalaceTier - 1] = (page.Index + pageDelta + page.Count) % page.Count;
         }
         BuildPalaceShopPage();

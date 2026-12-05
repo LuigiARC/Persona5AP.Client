@@ -814,7 +814,7 @@ internal sealed partial class ArchipelagoMod : IDisposable
     }
 
     private int NumberedShopTier(long id) => PalaceShopTiers.Tier(
-        checked((int)(id - ApClient.ShopLocationBaseId)), _apClient.ShopItemCount, _apClient.ShopPalaceTierCount);
+        checked((int)(id - ApClient.ShopLocationBaseId)), _apClient.ShopItemCount, _apClient.ShopPalaceTierCount, _apClient.BalancedShopTiers);
 
     private void PurchaseConfidantShopOffer(ushort cmmId)
     {

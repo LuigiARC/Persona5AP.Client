@@ -52,6 +52,7 @@ internal sealed class ApClient : IDisposable
     public bool NumberedShopEnabled { get; private set; }
     public int ShopItemCount { get; private set; }
     public int ShopPalaceTierCount { get; private set; } = 8;
+    public bool BalancedShopTiers { get; private set; }
     public int ConnectionGeneration { get; private set; }
     private readonly Dictionary<long, int> _shopPrices = [];
     private readonly ConcurrentDictionary<long, string> _shopDescriptions = new();
@@ -72,7 +73,7 @@ internal sealed class ApClient : IDisposable
         var unlockedTiers = PalaceProgressCount;
         var ids = MissingNumberedShopLocations()
             .Where(id => PalaceShopTiers.Tier(checked((int)(id - ShopLocationBaseId)),
-                ShopItemCount, ShopPalaceTierCount) <= unlockedTiers)
+                ShopItemCount, ShopPalaceTierCount, BalancedShopTiers) <= unlockedTiers)
             .Where(id => _requestedShopHints.TryAdd(id, 0)).ToArray();
         if (ids.Length > 0) _ = AnnounceShopHintsAsync(ids);
     }
@@ -417,9 +418,9 @@ internal sealed class ApClient : IDisposable
         // protocols keep their world-specific rules; reserved location IDs do not shift.
         if (!login.SlotData.TryGetValue("client_version", out var clientVersionRaw) ||
             !int.TryParse(Convert.ToString(clientVersionRaw), out var clientVersion) ||
-            clientVersion is not (8 or 9 or 10 or 11 or 12 or 13 or 14 or 15 or 16))
+            clientVersion is not (8 or 9 or 10 or 11 or 12 or 13 or 14 or 15 or 16 or 17))
         {
-            _log.Error($"Slot-data mismatch for 'client_version': expected compatible protocol 8–16, got '{clientVersionRaw ?? "<missing>"}'.");
+            _log.Error($"Slot-data mismatch for 'client_version': expected compatible protocol 8–17, got '{clientVersionRaw ?? "<missing>"}'.");
             return false;
         }
 
@@ -448,6 +449,7 @@ internal sealed class ApClient : IDisposable
         _iwelethChestsEnabled = clientVersion < 12;
         DepthsAccessTier = clientVersion >= 12 ? 7 : 4;
         NumberedShopEnabled = clientVersion >= 11;
+        BalancedShopTiers = clientVersion >= 17;
         ShopPalaceTierCount = 8;
         if (login.SlotData.TryGetValue("goal_stage", out var stageRaw))
         {
@@ -462,7 +464,7 @@ internal sealed class ApClient : IDisposable
         if (NumberedShopEnabled)
         {
             if (!login.SlotData.TryGetValue("shop_item_count", out var shopCount) ||
-                !int.TryParse(Convert.ToString(shopCount), out var count) || count is < 0 or > 500 ||
+                !int.TryParse(Convert.ToString(shopCount), out var count) || count is < 0 or > 2500 ||
                 !login.SlotData.TryGetValue("shop_location_base_id", out var shopBase) ||
                 Convert.ToInt64(shopBase) != ShopLocationBaseId)
             {
