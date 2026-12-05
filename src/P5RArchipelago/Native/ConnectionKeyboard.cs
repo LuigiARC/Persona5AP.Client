@@ -21,6 +21,8 @@ internal sealed class ConnectionKeyboard : IDisposable
     private delegate IntPtr GetField();
     [Function(CallingConventions.Microsoft)]
     private delegate void SetCameraLock(IntPtr camera, byte locked);
+    [Function(CallingConventions.Microsoft)]
+    private delegate void SetFieldHud(IntPtr hud, byte visible);
     [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int key);
     [DllImport("user32.dll")] private static extern short GetKeyState(int key);
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
@@ -34,6 +36,7 @@ internal sealed class ConnectionKeyboard : IDisposable
     private readonly IHook<SelectInput> _input;
     private readonly IHook<ActionInput> _actions;
     private readonly SetCameraLock _setCameraLock;
+    private readonly SetFieldHud _setFieldHud;
     private readonly GetField _getField;
     private readonly SetMessageVariable _setVariable;
     private readonly PublishMessageVariables _publishVariables;
@@ -56,6 +59,9 @@ internal sealed class ConnectionKeyboard : IDisposable
     private IntPtr _lockedField;
     private long _previousLocks;
     private IntPtr _lockedCamera;
+    private IntPtr _menuHud;
+    private IntPtr _menuHudData;
+    private bool _restoreHud;
     private const long FieldLockMask = 0xC00000000; // Native pad and movement locks, bits34/35.
 
     public ConnectionKeyboard(IReloadedHooks hooks, AddressScanner scanner,
@@ -90,6 +96,9 @@ internal sealed class ConnectionKeyboard : IDisposable
             "B2 01 E8 ?? ?? ?? ?? 48 8B 83 00 01 00 00 48 8B 48 48 83 A1 AC 05 00 00 FE");
         var cameraLock = cameraLockCall + 7 + Marshal.ReadInt32(cameraLockCall + 3);
         _setCameraLock = hooks.CreateWrapper<SetCameraLock>(cameraLock, out _);
+        var fieldHud = scanner.FindUnique("SetFieldHud",
+            "48 89 5C 24 10 57 48 83 EC 20 48 8B 59 48 84 D2 74 0A F3 0F 10 0D ?? ?? ?? ?? EB 03 0F 57 C9 F3 0F 10 9B C0 00 00 00");
+        _setFieldHud = hooks.CreateWrapper<SetFieldHud>(fieldHud, out _);
         _setVariable = hooks.CreateWrapper<SetMessageVariable>(setter, out _);
         _actions = hooks.CreateHook<ActionInput>(QueryAction, actions);
         _input = hooks.CreateHook<SelectInput>(Input, input);
@@ -116,6 +125,11 @@ internal sealed class ConnectionKeyboard : IDisposable
             _previousLocks = Marshal.ReadInt64(field + 0x1E0) & FieldLockMask;
             _lockedField = field;
             _lockedCamera = IntPtr.Zero;
+            _menuHud = Marshal.ReadIntPtr(field + 0x630);
+            _menuHudData = _menuHud == IntPtr.Zero ? IntPtr.Zero : Marshal.ReadIntPtr(_menuHud + 0x48);
+            _restoreHud = _menuHudData != IntPtr.Zero &&
+                (Marshal.ReadInt32(_menuHudData + 0xB4) & 1) != 0 &&
+                Marshal.ReadInt32(_menuHudData + 0xC8) == BitConverter.SingleToInt32Bits(1f);
         }
         var locks = Marshal.ReadInt64(field + 0x1E0);
         Marshal.WriteInt64(field + 0x1E0, locks | FieldLockMask);
@@ -156,10 +170,16 @@ internal sealed class ConnectionKeyboard : IDisposable
                 var address = _lockedField + 0x1E0;
                 var current = Marshal.ReadInt64(address);
                 Marshal.WriteInt64(address, (current & ~FieldLockMask) | _previousLocks);
+                if (_restoreHud && Marshal.ReadIntPtr(_lockedField + 0x630) == _menuHud &&
+                    Marshal.ReadIntPtr(_menuHud + 0x48) == _menuHudData)
+                    _setFieldHud(_menuHud, 1);
             }
             _lockedField = IntPtr.Zero;
         }
         _lockedCamera = IntPtr.Zero;
+        _menuHud = IntPtr.Zero;
+        _menuHudData = IntPtr.Zero;
+        _restoreHud = false;
     }
 
     private ulong QueryAction(IntPtr query, int controller, ushort mask)
