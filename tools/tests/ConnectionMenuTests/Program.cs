@@ -27,7 +27,7 @@ Require(editor.Draft == ":" && editor.Display == "*");
 editor.Backspace(); Require(editor.Draft == "");
 editor.Begin(2, new string('a', 16)); Require(!editor.Append(0));
 editor.Begin(1, new string('a', 256)); Require(!editor.Append(0));
-Require(editor.Display.Length == 51 && editor.Draft.Length == 256);
+Require(editor.Display.Length == 24 && editor.Draft.Length == 256);
 editor.Begin(3, new string('z', 256)); Require(!editor.Display.Contains('z'));
 Require(!editor.Append(-1));
 Console.WriteLine("Connection menu tests passed: validation, migration, state isolation, password privacy, editing, limits.");

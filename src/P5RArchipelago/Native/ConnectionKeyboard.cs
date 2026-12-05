@@ -14,9 +14,13 @@ internal sealed class ConnectionKeyboard : IDisposable
     [Function(CallingConventions.Microsoft)]
     private delegate void SetMessageVariable(int window, int variable, int item, int type);
     [Function(CallingConventions.Microsoft)]
+    private delegate void PublishMessageVariables(IntPtr variables);
+    [Function(CallingConventions.Microsoft)]
     private delegate ulong ActionInput(IntPtr query, int controller, ushort mask);
     [Function(CallingConventions.Microsoft)]
     private delegate IntPtr GetField();
+    [Function(CallingConventions.Microsoft)]
+    private delegate void SetCameraLock(IntPtr camera, byte locked);
     [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int key);
     [DllImport("user32.dll")] private static extern short GetKeyState(int key);
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
@@ -29,8 +33,13 @@ internal sealed class ConnectionKeyboard : IDisposable
 
     private readonly IHook<SelectInput> _input;
     private readonly IHook<ActionInput> _actions;
+    private readonly SetCameraLock _setCameraLock;
     private readonly GetField _getField;
     private readonly SetMessageVariable _setVariable;
+    private readonly PublishMessageVariables _publishVariables;
+    private readonly IntPtr _messageWindowTable;
+    private readonly Func<string>? _display;
+    private string? _lastDisplay;
     private readonly Action<char> _append;
     private readonly Action _backspace;
     private readonly Action _clear;
@@ -46,19 +55,29 @@ internal sealed class ConnectionKeyboard : IDisposable
     private int _captureGameplay;
     private IntPtr _lockedField;
     private long _previousLocks;
+    private IntPtr _lockedCamera;
     private const long FieldLockMask = 0xC00000000; // Native pad and movement locks, bits34/35.
 
     public ConnectionKeyboard(IReloadedHooks hooks, AddressScanner scanner,
-        Action<char> append, Action backspace, Action clear, Func<bool> ownsMenu, Log log)
+        Action<char> append, Action backspace, Action clear, Func<bool> ownsMenu, Log log,
+        Func<string>? display = null)
     {
         _append = append; _backspace = backspace; _clear = clear;
         _ownsMenu = ownsMenu;
         _log = log;
+        _display = display;
         // Verified native generic input1415F6980, not a global game-keyboard hook.
         var input = scanner.FindUnique("GenericSelectorInput",
             "40 57 48 81 EC A0 00 00 00 48 8B F9 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 85 C0 74 15 48 8B 40 48");
         var setter = scanner.FindUnique("SetMessageVariable",
             "48 89 5C 24 10 48 89 6C 24 18 48 89 74 24 20 57 48 83 EC 30 48 8D 35 ?? ?? ?? ?? 49 63 C1 48 63 FA 48 63 D9");
+        var windowTable = scanner.FindUnique("MessageVariableWindowTable",
+            "48 63 C1 48 8D 0D ?? ?? ?? ?? 48 C1 E0 06 48 8B 0C 08 EB 02 33 C9 48 63 EA");
+        _messageWindowTable = AddressScanner.ResolveRipRelative(windowTable + 3, 3, 7);
+        var publishCall = scanner.FindUnique("PublishSelectorMessageVariables",
+            "4A 8B 54 31 48 48 8D 8A D8 01 00 00 E8 ?? ?? ?? ?? 83 FB 3F 77 0B");
+        var publish = publishCall + 17 + Marshal.ReadInt32(publishCall + 13);
+        _publishVariables = hooks.CreateWrapper<PublishMessageVariables>(publish, out _);
         var actions = scanner.FindUnique("GameActionInput",
             "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 48 89 7C 24 20 41 56 48 83 EC 20 41 0F B7 F8 8B F2 48 8B E9 66 45 85 C0");
         var padLock = scanner.FindUnique("FieldPadLock",
@@ -66,6 +85,11 @@ internal sealed class ConnectionKeyboard : IDisposable
         // The real FLD_SET_PAD_LOCK gets its field owner through this rel32 call.
         var getter = padLock + 9 + Marshal.ReadInt32(padLock + 5);
         _getField = hooks.CreateWrapper<GetField>(getter, out _);
+        //please man
+        var cameraLockCall = scanner.FindUnique("MainFieldCameraLock",
+            "B2 01 E8 ?? ?? ?? ?? 48 8B 83 00 01 00 00 48 8B 48 48 83 A1 AC 05 00 00 FE");
+        var cameraLock = cameraLockCall + 7 + Marshal.ReadInt32(cameraLockCall + 3);
+        _setCameraLock = hooks.CreateWrapper<SetCameraLock>(cameraLock, out _);
         _setVariable = hooks.CreateWrapper<SetMessageVariable>(setter, out _);
         _actions = hooks.CreateHook<ActionInput>(QueryAction, actions);
         _input = hooks.CreateHook<SelectInput>(Input, input);
@@ -75,20 +99,50 @@ internal sealed class ConnectionKeyboard : IDisposable
 
     public bool Begin(int header)
     {
-        End();
-        var owner = _getField();
-        var field = owner == IntPtr.Zero ? IntPtr.Zero : Marshal.ReadIntPtr(owner + 0x48);
-        if (field == IntPtr.Zero) return false;
-        _previousLocks = Marshal.ReadInt64(field + 0x1E0) & FieldLockMask;
-        _lockedField = field;
+        EndEditor();
+        if (!BeginMenu()) return false;
         _header = header; _primed = false;
         Volatile.Write(ref _captureGameplay, 1);
         return true;
     }
 
-    public void End()
+    public bool BeginMenu()
+    {
+        var owner = _getField();
+        var field = owner == IntPtr.Zero ? IntPtr.Zero : Marshal.ReadIntPtr(owner + 0x48);
+        if (field == IntPtr.Zero) return false;
+        if (_lockedField != field)
+        {
+            _previousLocks = Marshal.ReadInt64(field + 0x1E0) & FieldLockMask;
+            _lockedField = field;
+            _lockedCamera = IntPtr.Zero;
+        }
+        var locks = Marshal.ReadInt64(field + 0x1E0);
+        Marshal.WriteInt64(field + 0x1E0, locks | FieldLockMask);
+        LockCamera(field);
+        return true;
+    }
+
+    private void LockCamera(IntPtr field)
+    {
+        var cameraTask = Marshal.ReadIntPtr(field + 0x100);
+        if (cameraTask != IntPtr.Zero && _lockedCamera != cameraTask)
+        {
+            _setCameraLock(cameraTask, 1);
+            _lockedCamera = cameraTask;
+        }
+    }
+
+    public void EndEditor()
     {
         _header = -1; _primed = false;
+        _lastDisplay = null;
+        Volatile.Write(ref _captureGameplay, 0);
+    }
+
+    public void End()
+    {
+        EndEditor();
         if (_lockedField != IntPtr.Zero)
         {
             var owner = _getField();
@@ -96,13 +150,16 @@ internal sealed class ConnectionKeyboard : IDisposable
             // flags, preserving every unrelated bit and any lock present before typing.
             if (owner != IntPtr.Zero && Marshal.ReadIntPtr(owner + 0x48) == _lockedField)
             {
+                var cameraTask = Marshal.ReadIntPtr(_lockedField + 0x100);
+                if (cameraTask != IntPtr.Zero && cameraTask == _lockedCamera)
+                    _setCameraLock(cameraTask, 0);
                 var address = _lockedField + 0x1E0;
                 var current = Marshal.ReadInt64(address);
                 Marshal.WriteInt64(address, (current & ~FieldLockMask) | _previousLocks);
             }
             _lockedField = IntPtr.Zero;
         }
-        Volatile.Write(ref _captureGameplay, 0);
+        _lockedCamera = IntPtr.Zero;
     }
 
     private ulong QueryAction(IntPtr query, int controller, ushort mask)
@@ -116,6 +173,13 @@ internal sealed class ConnectionKeyboard : IDisposable
 
     private byte Input(IntPtr context)
     {
+        if (!_ownsMenu()) return _input.OriginalFunction(context);
+        BeginMenu();
+        return EditorInput(context);
+    }
+
+    private byte EditorInput(IntPtr context)
+    {
         // Generic controller: +20 message window, +28 header, +38 visible row count,
         // +14 result. Its native owner closes the renderer when this callback returns1.
         if (_header < 0 || !_ownsMenu() || Marshal.ReadInt32(context + 0x28) != _header ||
@@ -126,6 +190,11 @@ internal sealed class ConnectionKeyboard : IDisposable
         var foreground = GetForegroundWindow();
         var thread = GetWindowThreadProcessId(foreground, out var process);
         if (process != (uint)Environment.ProcessId) { _primed = false; return 0; }
+        if (_input.OriginalFunction(context) != 0)
+        {
+            EndEditor();
+            return 1;
+        }
         var layout = GetKeyboardLayout(thread);
         for (var key = 0; key < 256; key++)
             _keys[key] = (byte)((GetAsyncKeyState(key) & 0x8000) != 0 ? 0x80 : 0);
@@ -175,7 +244,14 @@ internal sealed class ConnectionKeyboard : IDisposable
         }
         // The selector rebuilds header text each frame; update its native variable on
         // this same thread so the draft is visible immediately rather than on reopen.
-        _setVariable(window, 0, 0x4FE4, 5);
+        var display = _display?.Invoke();
+        if (display is null || display != _lastDisplay)
+        {
+            _setVariable(window, 0, 0x4FE4, 5);
+            _lastDisplay = display;
+        }
+        var messageWindow = Marshal.ReadIntPtr(_messageWindowTable + window * 0x40);
+        if (messageWindow != IntPtr.Zero) _publishVariables(messageWindow + 0x1D8);
         return 0; // Suppress native C/Space shortcuts while they are being typed.
     }
 

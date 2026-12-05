@@ -59,7 +59,7 @@ internal sealed class ConnectionFieldEditor
         get {
             var text = Field == 3 ? new string('*', Draft.Length) : Draft;
             // Keep the typing cursor end visible within the native menu header.
-            return text.Length == 0 ? "(empty)" : text.Length > 48 ? "..." + text[^48..] : text;
+            return text.Length == 0 ? "(empty)" : text.Length > 24 ? "..." + text[^21..] : text;
         }
     }
     public void Begin(int field, string value) { Field = field; Draft = value; }

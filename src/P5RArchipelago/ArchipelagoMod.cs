@@ -133,6 +133,14 @@ internal sealed partial class ArchipelagoMod : IDisposable
             config.LogAllChestFlags, log);
         _chestMonitor.ChestOpenedCompleted += OnChestOpenedCompleted;
         _chestMonitor.ConnectionMenuText = GetConnectionMenuText;
+        try
+        {
+            _palaceShopTabHook = new PalaceShopTabHook(hooks, scanner,
+                () => Volatile.Read(ref _confidantShopActive) != 0 && _apClient.NumberedShopEnabled,
+                () => Volatile.Read(ref _shopTabView), () => _numberedShopPage.Length,
+                ChangePalaceShopPage, log);
+        }
+        catch (Exception ex) { log.Error($"failed shop tabs: {ex.Message}"); }
         _inventoryRewards = new InventoryRewardReceiver(_tvBundles,
             () => _apClient.PendingInventoryReward,
             (item, index) => _apClient.AdvanceInventoryReward(item, index),
@@ -148,7 +156,8 @@ internal sealed partial class ArchipelagoMod : IDisposable
             _connectionKeyboard = new ConnectionKeyboard(hooks, scanner,
                 character => _connectionEditor.Append(ConnectionFieldEditor.Alphabet.IndexOf(character)),
                 _connectionEditor.Backspace, _connectionEditor.Clear,
-                () => Volatile.Read(ref _connectionMenuActive) != 0 && Volatile.Read(ref _hubMenuOpen) != 0, log);
+                () => Volatile.Read(ref _hubMenuOpen) != 0, log,
+                display: () => _connectionEditor.Display);
         }
         catch (Exception ex)
         {
@@ -594,6 +603,7 @@ internal sealed partial class ArchipelagoMod : IDisposable
         if (featureId == HubMenuOpenedFeatureId)
         {
             Interlocked.Exchange(ref _hubMenuOpen, 1);
+            _connectionKeyboard?.BeginMenu();
             return 1;
         }
 
@@ -627,14 +637,17 @@ internal sealed partial class ArchipelagoMod : IDisposable
             Interlocked.Exchange(ref _confidantShopHintsThisOpen, announceHints ? 1 : 0);
             if (_apClient.NumberedShopEnabled)
             {
-                _numberedShopPage = _apClient.MissingNumberedShopLocations()
-                    .Where(id => NumberedShopTier(id) <= _apClient.PalaceProgressCount)
-                    .Take(ShopRows.Length).ToArray();
-                if (announceHints) _apClient.AnnounceNumberedShopHints();
+                if (_palaceShopTabHook is not null) BuildPalaceShopPage();
+                else _numberedShopPage = _apClient.MissingNumberedShopLocations()
+                        .Where(id => NumberedShopTier(id) <= _apClient.PalaceProgressCount)
+                        .Take(ShopRows.Length).ToArray();
+                _apClient.AnnounceNumberedShopHints();
             }
             Interlocked.Exchange(ref _confidantShopActive, 1);
             _chestMonitor.SetShopDescriptionsEnabled(true);
-            _log.Info(announceHints
+            _log.Info(_apClient.NumberedShopEnabled
+                ? $"Opened the native Archipelago shop limited to Palace {_apClient.PalaceProgressCount}."
+                : announceHints
                 ? "Opened the native Archipelago Confidant shop controller (first automatic hint pass)."
                 : "Opened the native Archipelago Confidant shop controller (automatic hints already sent)." );
             return 1;
@@ -772,19 +785,7 @@ internal sealed partial class ArchipelagoMod : IDisposable
             var currentRank = (short)(encoded % 16);
             if (_apClient.NumberedShopEnabled)
             {
-                var index = Array.IndexOf(ShopRows, cmmId);
-                var id = index >= 0 && index < _numberedShopPage.Length ? _numberedShopPage[index] : 0;
-                var number = id > 0 ? checked((int)(id - ApClient.ShopLocationBaseId + 1)) : 0;
-                var reward = id > 0 ? _apClient.ShopRewardName(id) : "";
-                _log.Info($"Numbered shop Item #{number}: {reward}");
-                lock (_confidantShopLock)
-                    _confidantShopOffers[cmmId] = new ConfidantShopOffer(cmmId, 0,
-                        id > 0 ? (short)1 : (short)0,
-                        id > 0 ? $"Item #{number}" : "Unavailable",
-                        id > 0 ? _apClient.ShopPrice(id) : 1,
-                        id > 0 ? [id] : [],
-                        id > 0 ? _apClient.ShopDescription(id) : "No available shop checks.");
-                return id > 0 ? 1 : 0;
+                return CacheNumberedShopOffer(cmmId);
             }
             var details = _apClient.HintNextConfidantOffer(cmmId, currentRank,
                 Volatile.Read(ref _confidantShopHintsThisOpen) != 0);
@@ -812,8 +813,8 @@ internal sealed partial class ArchipelagoMod : IDisposable
             return _confidantShopOffers.GetValueOrDefault(cmmId);
     }
 
-    private int NumberedShopTier(long id) => 1 +
-        checked((int)(id - ApClient.ShopLocationBaseId)) * 7 / Math.Max(1, _apClient.ShopItemCount - 1);
+    private int NumberedShopTier(long id) => PalaceShopTiers.Tier(
+        checked((int)(id - ApClient.ShopLocationBaseId)), _apClient.ShopItemCount, _apClient.ShopPalaceTierCount);
 
     private void PurchaseConfidantShopOffer(ushort cmmId)
     {
@@ -832,6 +833,9 @@ internal sealed partial class ArchipelagoMod : IDisposable
             lock (_confidantShopLock)
                 _confidantShopOffers[cmmId] = offer with { TargetRank = 0,
                     DisplayName = $"{offer.DisplayName} - Sold", LocationIds = [] };
+            var view = Volatile.Read(ref _shopTabView);
+            if (view is not null)
+                Volatile.Write(ref _shopTabView, view with { Remaining = Math.Max(0, view.Remaining - offer.LocationIds.Length) });
             return;
         }
         if (_confidantMonitor is null)
@@ -977,6 +981,7 @@ internal sealed partial class ArchipelagoMod : IDisposable
         _hubMenuHotkey?.Dispose();
         _messageWindowGuard?.Dispose();
         _connectionKeyboard?.Dispose();
+        _palaceShopTabHook?.Dispose();
         _hubFlowRunner?.Dispose();
         _apClient.Dispose();
     }

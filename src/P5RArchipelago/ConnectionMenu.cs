@@ -81,7 +81,7 @@ internal sealed partial class ArchipelagoMod
         if (id == 900188) return Interlocked.Exchange(ref _warpMenuChoice, 0);
         if (id == 900189) { _warpMenuChoice = 0; return 1; }
         if (id == 900180) { Volatile.Write(ref _connectionMenuActive, 1); return 1; }
-        if (id == 900181) { _connectionKeyboard?.End(); Volatile.Write(ref _connectionMenuActive, 0); return 1; }
+        if (id == 900181) { _connectionKeyboard?.EndEditor(); Volatile.Write(ref _connectionMenuActive, 0); return 1; }
         if (id == 900182) return RequestConnectionChange(true);
         if (id == 900183) return RequestConnectionChange(false);
         if (id == 900185)
@@ -114,7 +114,7 @@ internal sealed partial class ArchipelagoMod
             return 1;
         }
         if (id == 900197) return 1; // Draft only: cancel never changes saved fields.
-        if (id == 900199) { _connectionKeyboard?.End(); return 1; }
+        if (id == 900199) { _connectionKeyboard?.EndEditor(); return 1; }
         if (id is >= 960000 and < 964096)
         {
             if (_connectionKeyboard is null) return 0;

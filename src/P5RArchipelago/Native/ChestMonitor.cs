@@ -58,8 +58,8 @@ internal sealed unsafe class ChestMonitor : IDisposable
     // Native item-help renderer, verified at public-shop calls F37007/F37530. Parameters
     // 9/10 select the help table and item; the first two are the animated panel coordinates.
     [Reloaded.Hooks.Definitions.X64.Function(Reloaded.Hooks.Definitions.X64.CallingConventions.Microsoft)]
-    private delegate long DrawItemHelp(float x, float y, float unused, uint alpha,
-        float unusedScale, int mode, long unused7, long unused8, int category, uint itemId);
+    private delegate long DrawItemHelp(float x, float y, long unused, uint alpha,
+        uint unusedScale, int mode, long unused7, long unused8, int category, uint itemId);
     [Reloaded.Hooks.Definitions.X64.Function(Reloaded.Hooks.Definitions.X64.CallingConventions.Microsoft)]
     private delegate int DrawPlainText(float x, float y, float z, uint color, float scale,
         byte unused6, byte unused7, byte* text, int unused9, int unused10);
@@ -152,8 +152,8 @@ internal sealed unsafe class ChestMonitor : IDisposable
         }
     }
 
-    private long DrawItemHelpImpl(float x, float y, float unused, uint alpha,
-        float unusedScale, int mode, long unused7, long unused8, int category, uint itemId)
+    private long DrawItemHelpImpl(float x, float y, long unused, uint alpha,
+        uint unusedScale, int mode, long unused7, long unused8, int category, uint itemId)
     {
         if (_confidantShopActive() && _drawPlainText is not null && category is 0 or 10 &&
             itemId <= ushort.MaxValue && ((ushort)itemId == ConfidantShopReturnMarker ||
@@ -170,8 +170,7 @@ internal sealed unsafe class ChestMonitor : IDisposable
                 {
                     // Retire replaced buffers until the entire shop controller closes.
                     if (cached.Lines is not null) _retiredShopNameHandles.AddRange(cached.Lines);
-                    var lines = WrapDescription(description).Take(7).Select(line => GCHandle.Alloc(
-                        Encoding.UTF8.GetBytes(line + '\0'), GCHandleType.Pinned)).ToList();
+                    var lines = WrapDescription(description).Take(7).Select(PinDescriptionLine).ToList();
                     cached = (description, lines);
                     _shopDescriptionHandles[marker] = cached;
                 }
@@ -183,6 +182,14 @@ internal sealed unsafe class ChestMonitor : IDisposable
         }
         return _drawItemHelpHook!.OriginalFunction(x, y, unused, alpha, unusedScale, mode,
             unused7, unused8, category, itemId);
+    }
+
+    private static GCHandle PinDescriptionLine(string line)
+    {
+        var bytes = Encoding.UTF8.GetBytes(line);
+        var padded = new byte[(bytes.Length + 4) & ~3];
+        bytes.CopyTo(padded, 0);
+        return GCHandle.Alloc(padded, GCHandleType.Pinned);
     }
 
     private static IEnumerable<string> WrapDescription(string text)
@@ -267,7 +274,10 @@ internal sealed unsafe class ChestMonitor : IDisposable
         if (_shopNameHandles.TryGetValue(itemId, out var cached) && cached.Text == text)
             return (byte*)cached.Handle.AddrOfPinnedObject();
         if (cached.Handle.IsAllocated) _retiredShopNameHandles.Add(cached.Handle);
-        var handle = GCHandle.Alloc(Encoding.UTF8.GetBytes(text + '\0'), GCHandleType.Pinned);
+        var bytes = Encoding.UTF8.GetBytes(text);
+        var buffer = new byte[(bytes.Length + 4) & ~3];
+        bytes.CopyTo(buffer, 0);
+        var handle = GCHandle.Alloc(buffer, GCHandleType.Pinned);
         _shopNameHandles[itemId] = (text, handle);
         return (byte*)handle.AddrOfPinnedObject();
     }
@@ -373,7 +383,7 @@ internal sealed unsafe class ChestMonitor : IDisposable
         // The shop renderer may retain a returned pointer for the rest of the current frame.
         // Keep replaced strings pinned until the controller has fully closed.
         if (cached.Handle.IsAllocated) _retiredShopNameHandles.Add(cached.Handle);
-        var handle = GCHandle.Alloc(Encoding.UTF8.GetBytes(text + '\0'), GCHandleType.Pinned);
+        var handle = PinDescriptionLine(text);
         _shopNameHandles[itemId] = (text, handle);
         name = (byte*)handle.AddrOfPinnedObject();
         return true;

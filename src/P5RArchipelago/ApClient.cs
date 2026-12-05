@@ -51,9 +51,11 @@ internal sealed class ApClient : IDisposable
     public const long ShopLocationBaseId = 0x5052_0C00;
     public bool NumberedShopEnabled { get; private set; }
     public int ShopItemCount { get; private set; }
+    public int ShopPalaceTierCount { get; private set; } = 8;
     public int ConnectionGeneration { get; private set; }
     private readonly Dictionary<long, int> _shopPrices = [];
     private readonly ConcurrentDictionary<long, string> _shopDescriptions = new();
+    private readonly ConcurrentDictionary<long, string> _shopRewardNames = new();
     public int ShopPrice(long id) => _shopPrices.GetValueOrDefault(id, 1);
     public string ShopDescription(long id) => _shopDescriptions.GetValueOrDefault(id, "Connect to identify this AP item.");
 
@@ -62,11 +64,16 @@ internal sealed class ApClient : IDisposable
         .Where(id => !_session.Locations.AllLocationsChecked.Contains(id) && !_state.PendingLocations.Contains(id))
         .ToArray();
 
-    public string ShopRewardName(long id) => _locationRewardNames.GetValueOrDefault(id, "AP Item");
+    public string ShopRewardName(long id) => _shopRewardNames.GetValueOrDefault(id, "AP Item");
 
     public void AnnounceNumberedShopHints()
     {
-        var ids = MissingNumberedShopLocations().Where(id => _requestedShopHints.TryAdd(id, 0)).ToArray();
+        if (!ConnectionReady || !NumberedShopEnabled) return;
+        var unlockedTiers = PalaceProgressCount;
+        var ids = MissingNumberedShopLocations()
+            .Where(id => PalaceShopTiers.Tier(checked((int)(id - ShopLocationBaseId)),
+                ShopItemCount, ShopPalaceTierCount) <= unlockedTiers)
+            .Where(id => _requestedShopHints.TryAdd(id, 0)).ToArray();
         if (ids.Length > 0) _ = AnnounceShopHintsAsync(ids);
     }
 
@@ -441,6 +448,16 @@ internal sealed class ApClient : IDisposable
         _iwelethChestsEnabled = clientVersion < 12;
         DepthsAccessTier = clientVersion >= 12 ? 7 : 4;
         NumberedShopEnabled = clientVersion >= 11;
+        ShopPalaceTierCount = 8;
+        if (login.SlotData.TryGetValue("goal_stage", out var stageRaw))
+        {
+            if (!int.TryParse(Convert.ToString(stageRaw), out var stage) || stage is < 2 or > 16)
+            {
+                _log.Error("Invalid Shop Palace tier count");
+                return false;
+            }
+            ShopPalaceTierCount = Math.Clamp(stage / 2, 1, 8);
+        }
         ShopItemCount = 0;
         if (NumberedShopEnabled)
         {
@@ -650,9 +667,8 @@ internal sealed class ApClient : IDisposable
             var name = $"AP - {pair.Value.Player.Alias}: {pair.Value.ItemName}";
             _locationRewardNames[pair.Key] = name;
             var flags = (int)pair.Value.Flags;
-            var importance = (flags & 1) != 0 ? "very important" : (flags & 2) != 0 ? "useful" :
-                (flags & 4) != 0 ? "a trap" : "a supply item";
-            _shopDescriptions[pair.Key] = $"{pair.Value.ItemName}\nThis item is {importance}\nfor {pair.Value.Player.Alias}.";
+            _shopRewardNames[pair.Key] = pair.Value.ItemName;
+            _shopDescriptions[pair.Key] = ShopItemText.Description(pair.Value.Player.Alias, flags);
             if (byLocationId.TryGetValue(pair.Key, out var chest))
                 _chestRewardNames[chest.Flag] = name;
         }
