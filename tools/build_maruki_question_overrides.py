@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Bypass Laboratory Examination quiz events in local original FHIT decompiles.
 
-Use the native all-open return layout (MAPOBJ_SET uses local17=2 on positions1/2).
-Do not invoke the completed-question lift path: it still requests actor switch
-animations and reproduced the crash. Original game sources stay local.
+Keep panels and lifts interactive in the native all-open return layout.
+AP lifts use platform movement without requesting the actor switch animation.
+Original game sources stay local; runtime patches preserve original instructions.
 """
 import argparse
 from pathlib import Path
@@ -12,8 +12,7 @@ import shutil
 
 FEATURE = 900172
 SWITCH_PROCEDURES = tuple(f"SeriSwich_{index:02d}" for index in range(1, 11))
-QUIZ_PROCEDURES = ("FirstAnnouncement", "CheckFirstDisplay", "CheckSecondDisplay",
-                   "CheckThirdDisplay", "AcceptanceEvent", "AcceptanceCheck",
+QUIZ_PROCEDURES = ("FirstAnnouncement", "AcceptanceEvent", "AcceptanceCheck",
                    "ThirdQuestionNotCheck", "ExtraHuddle01", "ExtraHuddle02",
                    "ExtraHuddle03", "EndAnnouncement_A", "EndAnnouncement_B",
                    "EndAnnouncement_C", "EndAnnouncement_E")
@@ -22,7 +21,7 @@ QUIZ_PROCEDURES = ("FirstAnnouncement", "CheckFirstDisplay", "CheckSecondDisplay
 def patch_script(source):
     if f"CMM_CHECK_ENABLE_FUNC({FEATURE})" in source:
         raise ValueError("Use an unpatched original decompile")
-    for procedure in (*QUIZ_PROCEDURES, *SWITCH_PROCEDURES, "StartUpConfirmation"):
+    for procedure in (*QUIZ_PROCEDURES, "StartUpConfirmation"):
         action = "        sVar335 = -1;\n" if procedure == "StartUpConfirmation" else ""
         guard = (f"\n    if (CMM_CHECK_ENABLE_FUNC({FEATURE}) == 1)\n    {{\n"
                  + action + "        return;\n    }\n")
@@ -30,12 +29,22 @@ def patch_script(source):
                                 lambda m: m[1] + guard, source)
         if count != 1:
             raise ValueError(f"Expected exactly one {procedure}; found {count}")
-    old = "if ((BIT_CHK((0x20000000 + 68)) == 1) && (sVar316 == 1))"
-    if source.count(old) != 1:
-        raise ValueError("Expected exactly one previous-lift block")
-    source = source.replace(old,
-        "if (((BIT_CHK((0x20000000 + 68)) == 1) && (sVar316 == 1)) && "
-        f"(CMM_CHECK_ENABLE_FUNC({FEATURE}) != 1))")
+    actions = {
+        "SimpleSeriStart": (
+            "SeriGimickStart(); SimpleEventEndPack(); EVT_FAST_PROC_END(); "
+            "FADEIN(5, 20); FADE_SYNC(); return;"
+        ),
+        "SeriSwitchAction": (
+            "SetSeriRseHand(); GetSeriStateOne(); LeaveStartPack(); "
+            "AttachPlayer(); return;"
+        ),
+    }
+    for procedure, action in actions.items():
+        guard = f"\n    if (CMM_CHECK_ENABLE_FUNC({FEATURE}) == 1) {{ {action} }}\n"
+        source, count = re.subn(rf"(void {procedure}\(\)\s*\{{)",
+                                lambda m: m[1] + guard, source)
+        if count != 1:
+            raise ValueError(f"Expected exactly one {procedure}; found {count}")
     return source.replace('import("/FHIT_162_009_00.msg");', 'import("FHIT_162_009_00.msg");')
 
 

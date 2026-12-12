@@ -77,6 +77,7 @@ internal sealed partial class ArchipelagoMod : IDisposable
     private readonly RewardMultiplierHook _rewardMultiplierHook;
     private readonly PartyLevelUpMonitor? _partyLevelUpMonitor = null;
     private readonly PartyStoryGuard? _partyStoryGuard = null;
+    private readonly TogoPartyListHook? _togoPartyListHook = null;
     private readonly BattleResultMonitor? _battleResultMonitor = null;
     private readonly PalaceCalendarReturnMonitor? _palaceCalendarReturnMonitor = null;
     private readonly bool _reconcileOpenedChests;
@@ -300,6 +301,17 @@ internal sealed partial class ArchipelagoMod : IDisposable
             {
                 log.Error($"Post-boss hub return hook was disabled safely: {ex.Message}");
             }
+        }
+
+        try
+        {
+            _togoPartyListHook = new TogoPartyListHook(hooks, scanner,
+                () => _loadedSaveSlot.HasValue && (_apClient.ConnectionReady || GetActiveApPalace() is not null),
+                item => _apClient.HasReceivedPartyRecruitItem(item), log);
+        }
+        catch (Exception ex)
+        {
+            log.Error($"Togo filter failed {ex.Message}");
         }
 
         try
@@ -964,6 +976,7 @@ internal sealed partial class ArchipelagoMod : IDisposable
         _rewardDiagnostics?.Dispose();
         _automaticRewards?.Dispose();
         _partyLevelUpMonitor?.Dispose();
+        _togoPartyListHook?.Dispose();
         _partyStoryGuard?.Dispose();
         _rewardMultiplierHook.Dispose();
         _chestMonitor.ChestOpenedCompleted -= OnChestOpenedCompleted;

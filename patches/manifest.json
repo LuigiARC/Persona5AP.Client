@@ -110,8 +110,8 @@
       "path": "en.cpk/field/hit/FHIT_162_009_00.BF",
       "patch": "015.p5apdiff",
       "original_sha256": "4400c595313164826b3857c99e333cff6d11adf9ae968bdec27ac54460185f4b",
-      "modified_sha256": "7af63a24bb90b56219d070e055ec7190fc1828081e0336f79d92b858f5c14d3d",
-      "patch_sha256": "49cd861134a5d96799457ff91adb24b31087b2e120a14c448402aaf71fdcdb5d"
+      "modified_sha256": "1c84d30cd00789e1fd669948f124f775c2d4f9009b8657bd4b76e8dcf27c555b",
+      "patch_sha256": "f6cfec7c837673ce590dfb235946c8c753723226242b17afa05a2d58e8924f1e"
     },
     {
       "path": "en.cpk/field/init/FINI_151_011.BF",
@@ -131,8 +131,8 @@
       "path": "en.cpk/field/init/FINI_153_006.BF",
       "patch": "018.p5apdiff",
       "original_sha256": "c9be8cc454f4030604e84af7846b7a431641c9e53ea230a613a40bb4c8cd9588",
-      "modified_sha256": "ab26ec92aa76844e688372638d5044dda77a719bb904df447b415488b9e18ac9",
-      "patch_sha256": "2aeacabb7385703d0b953a5734b16c58bc4a6550d21c99d8e6d0035c5dba4441"
+      "modified_sha256": "f3dbf5e5b31e720f1c5d4e4d0e9cecd3ec73bd8d09db242fa9a3dc6f326d176f",
+      "patch_sha256": "c3f8f456de05a58c7029a5064df09dae88619f85e013973b22a1850ecc05f5e4"
     },
     {
       "path": "en.cpk/field/init/FINI_153_012.BF",
@@ -145,8 +145,8 @@
       "path": "en.cpk/field/init/FINI_162_009.BF",
       "patch": "020.p5apdiff",
       "original_sha256": "076da1e02b46ac590148eef2ff60300d5ad40ec6fbeca4cb1be6897b6e122cc7",
-      "modified_sha256": "8ee18e1a70c6166534db052123d7137cfda5ce3ddeec911b321f81d1d3367e1d",
-      "patch_sha256": "94296e55aaca2db920852d60726ed42a7b47cceb77ab32781227b05223949b1d"
+      "modified_sha256": "85a31c1e3d0baa7a0b82808cdaa48fa321124886ee5e3e7fd52c103c1bb6e45f",
+      "patch_sha256": "39f09dab5b0ed87e90f0ab0d07176af52cf8b42939d2e8fff86f015cd94c3697"
     },
     {
       "path": "en.cpk/field/init/FINI_162_011.BF",
@@ -173,8 +173,8 @@
       "path": "en.cpk/script/field/FSCR8000_002_000.BF",
       "patch": "024.p5apdiff",
       "original_sha256": "586c13abe622581a95812267ac68844018cad3d8c45d8a10185fd55f0ac6c7c1",
-      "modified_sha256": "51a29226d290b1d14723f2941b1b38678e58dbba67c948f747ed2342e8cf74ce",
-      "patch_sha256": "566d4a5c568d3f998f47e5308ade7f1da658882c3b9972cf57a7c8e429b0fc29"
+      "modified_sha256": "c0321f44463ef3de3728703e3c3dcfe92d3d872e9579ff19727f73bfc932a3bc",
+      "patch_sha256": "3a9c7b252ea01ef1c61882bd9675c9ea0ccba19ef209119db7bd338ea0f54e9b"
     },
     {
       "path": "en.cpk/field/hit/FHIT_154_005_00.BF",
@@ -371,6 +371,20 @@
       "original_sha256": "2c1d63f929dc53adf3cc14dc12acd7b752d097899c65aecd9239837b81a4719c",
       "modified_sha256": "45a28f3d472c873d3401d187ef178202a116d4f8ef8f377e728b8c66ba52fb1a",
       "patch_sha256": "832b251c50857a359f8c6d20b2aa78bd607592ddfb2e0137fb76a1ed2af67e7e"
+    },
+    {
+      "path": "en.cpk/field/hit/FHIT_162_012_00.BF",
+      "patch": "053.p5apdiff",
+      "original_sha256": "a412785439597634629a2895ded8109c2b4f647d60e20e635a22e3de1b5464a5",
+      "modified_sha256": "4c29fdcc82329ef6f726c16cc5868a4d10a515737344ab9d9830cf43b9a9c8ad",
+      "patch_sha256": "c6169684eb74c30e179d5b3a593b65fee8db431841665b3449d3a677ac51abc9"
+    },
+    {
+      "path": "en.cpk/field/door/FDOOR162_002.BF",
+      "patch": "054.p5apdiff",
+      "original_sha256": "b0615d9da1eda73a86ecc6d679d5a4f7194a464b06456149a8ecaf71d1d2508f",
+      "modified_sha256": "5a23c54696278b84dd6f4ccea2ee6392693c2389a78380edd8098a6d3efa351b",
+      "patch_sha256": "747e3293e6b47d256b8d1405cb12215177fee3af7350648ffba2646404c82b13"
     }
   ]
 }
